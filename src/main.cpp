@@ -67,6 +67,29 @@ void presentFractal(const RenderResult* result){
  BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=g_fw;bi.bmiHeader.biHeight=-g_fh;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
  StretchDIBits(g_fractalDC,0,0,g_fw,g_fh,0,0,g_fw,g_fh,g_pixels.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
 }
+void startZoom(HWND w,double factor){
+ ULONGLONG now=GetTickCount64();
+ if(g_zoomAnimating){
+  double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
+  g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
+  g_zoomStart=g_zoomVisual;
+ }else g_zoomStart=g_scale;
+ g_zoomTarget=std::clamp(g_zoomTarget*factor,1e-12,1e12);
+ g_zoomStarted=now;g_zoomAnimating=true;SetTimer(w,ID_ZOOM_TIMER,16,nullptr);
+}
+void paintZoomPreview(HDC dc){
+ HBRUSH black=CreateSolidBrush(RGB(0,0,0));RECT r{24,90,24+g_fw,90+g_fh};FillRect(dc,&r,black);DeleteObject(black);
+ if(!g_fractalDC)return;
+ double ratio=g_zoomVisual/g_scale;SetStretchBltMode(dc,HALFTONE);
+ if(ratio<1.0){
+  int sw=std::max(1,(int)(g_fw*ratio)),sh=std::max(1,(int)(g_fh*ratio));
+  int sx=(g_fw-sw)/2,sy=(g_fh-sh)/2;
+  StretchBlt(dc,24,90,g_fw,g_fh,g_fractalDC,sx,sy,sw,sh,SRCCOPY);
+ }else{
+  int dw=std::max(1,(int)(g_fw/ratio)),dh=std::max(1,(int)(g_fh/ratio));
+  StretchBlt(dc,24+(g_fw-dw)/2,90+(g_fh-dh)/2,dw,dh,g_fractalDC,0,0,g_fw,g_fh,SRCCOPY);
+ }
+}
 void showDetail(HWND w,bool detail){
  g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);
  InvalidateRect(w,nullptr,TRUE);
