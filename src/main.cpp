@@ -32,7 +32,7 @@ void addNames(){
  L"Feather",L"Lightning",L"Galaxy",L"Coral",L"Snowflake",L"Fern",L"Tree",L"Sierpinski Triangle",
  L"Sierpinski Carpet",L"Menger Sponge",L"Koch Curve",L"Koch Snowflake",L"Cantor Set",L"Vicsek",L"Hilbert Curve",L"Peano Curve",
  L"Levy C Curve",L"Dragon Curve",L"T-Square",L"Apollonian Gasket",L"Barnsley Fern",L"Fractal Flame",L"IFS Fractal",L"Random Tree",
- L"Quaternion Julia",L"3D Mandelbulb",L"3D Mandelbox",L"3D Menger Sponge",L"3D Sierpinski",L"3D Apollonian",L"3D Quaternion Julia",L"3D Hybrid"};
+ L"Quaternion Julia",L"3D Mandelbulb",L"3D Mandelbox",L"3D Menger Sponge",L"3D Sierpinski",L"3D Apollonian",L"3D Quaternion Julia",L"3D Hybrid",L"3D Quaternion Slice"};
  for(auto n:names)g_names.emplace_back(n);
 }
 std::wstring tr(const wchar_t* en,const wchar_t* ru){return g_russian?ru:en;}
