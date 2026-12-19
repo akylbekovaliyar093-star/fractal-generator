@@ -9,11 +9,12 @@
 #include <sstream>
 
 namespace {
-enum { ID_BACK=2001, ID_LANGUAGE=2002, ID_ITERATIONS=2003, ID_GENERATE=2004 };
+enum { ID_BACK=2001, ID_LANGUAGE=2002, ID_ITERATIONS=2003, ID_GENERATE=2004, ID_ZOOM_TIMER=3001 };
 HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_status{};
 bool g_russian=true,g_detail=false;
 int g_selected=0,g_scroll=0,g_maxIterations=350;
 double g_cx=-0.5,g_cy=0,g_scale=3.2;
+double g_zoomStart=3.2,g_zoomTarget=3.2,g_zoomVisual=3.2;ULONGLONG g_zoomStarted=0;bool g_zoomAnimating=false;
 std::vector<std::wstring> g_names;
 HDC g_fractalDC{}; HBITMAP g_fractalBitmap{}; int g_fw=620,g_fh=375;
 std::vector<DWORD> g_pixels;
@@ -44,6 +45,30 @@ void makeFractal(){
  g_pixels.resize((size_t)g_fw*g_fh);double aspect=(double)g_fw/g_fh;
  for(int y=0;y<g_fh;y++)for(int x=0;x<g_fw;x++){double re=g_cx+((double)x/g_fw-.5)*g_scale*aspect,im=g_cy+((double)y/g_fh-.5)*g_scale;g_pixels[(size_t)y*g_fw+x]=palette(fractalIter(re,im));}
  StretchDIBits(g_fractalDC,0,0,g_fw,g_fh,0,0,g_fw,g_fh,g_pixels.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
+}
+void startZoom(HWND w,double factor){
+ ULONGLONG now=GetTickCount64();
+ if(g_zoomAnimating){
+  double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
+  g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
+  g_zoomStart=g_zoomVisual;
+ }else g_zoomStart=g_scale;
+ g_zoomTarget=std::clamp(g_zoomTarget*factor,1e-12,1e12);
+ g_zoomStarted=now;g_zoomAnimating=true;SetTimer(w,ID_ZOOM_TIMER,16,nullptr);
+}
+void paintZoomPreview(HDC dc){
+ HBRUSH black=CreateSolidBrush(RGB(0,0,0));RECT r{24,90,24+g_fw,90+g_fh};FillRect(dc,&r,black);DeleteObject(black);
+ if(!g_fractalDC)return;
+ double ratio=g_zoomVisual/g_scale;
+ SetStretchBltMode(dc,HALFTONE);
+ if(ratio<1.0){
+  int sw=std::max(1,(int)(g_fw*ratio)),sh=std::max(1,(int)(g_fh*ratio));
+  int sx=(g_fw-sw)/2,sy=(g_fh-sh)/2;
+  StretchBlt(dc,24,90,g_fw,g_fh,g_fractalDC,sx,sy,sw,sh,SRCCOPY);
+ }else{
+  int dw=std::max(1,(int)(g_fw/ratio)),dh=std::max(1,(int)(g_fh/ratio));
+  StretchBlt(dc,24+(g_fw-dw)/2,90+(g_fh-dh)/2,dw,dh,g_fractalDC,0,0,g_fw,g_fh,SRCCOPY);
+ }
 }
 void showDetail(HWND w,bool detail){
  g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);
@@ -86,7 +111,14 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(!g_detail){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;if(x>=24&&col>=0&&col<4&&row>=0){int idx=row*4+col;if(idx<(int)g_names.size()){g_selected=idx;g_cx=-.5;g_cy=0;g_scale=3.2;makeFractal();showDetail(w,true);}}}return 0;
  case WM_MOUSEWHEEL:
   if(!g_detail){g_scroll-=GET_WHEEL_DELTA_WPARAM(wp)/120*70;g_scroll=std::clamp(g_scroll,0,((int)g_names.size()+3)/4*220-500);InvalidateRect(w,nullptr,TRUE);}
-  else {g_scale*=GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25;makeFractal();InvalidateRect(w,nullptr,FALSE);}return 0;
+  else {startZoom(w,GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25);InvalidateRect(w,nullptr,FALSE);}return 0;
+ case WM_TIMER:
+  if(wp==ID_ZOOM_TIMER&&g_zoomAnimating){
+   ULONGLONG now=GetTickCount64();double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
+   g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
+   if(t>=1.0){KillTimer(w,ID_ZOOM_TIMER);g_zoomAnimating=false;g_scale=g_zoomTarget;g_zoomVisual=g_scale;makeFractal();}
+   InvalidateRect(w,nullptr,FALSE);return 0;
+  }return 0;
  case WM_PAINT:{
   PAINTSTRUCT ps;HDC dc=BeginPaint(w,&ps);RECT rc;GetClientRect(w,&rc);
   if(!g_detail){
@@ -97,14 +129,14 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
     RECT s{x,y+184,x+245,y+204};SetTextColor(dc,RGB(95,95,95));DrawTextW(dc,sub.c_str(),-1,&s,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);SetTextColor(dc,RGB(20,20,20));
    }
   }else{
-   BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
+   if(g_zoomAnimating)paintZoomPreview(dc);else BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(15,15,15));HFONT big=CreateFontW(28,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ old=SelectObject(dc,big);
    RECT title{24,480,650,530};DrawTextW(dc,g_names[g_selected].c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
    std::wstring note=(g_selected>=93?tr(L"3D preview mode: volumetric renderer is planned.",L"Режим 3D: объёмный рендерер будет добавлен позже."):tr(L"Scroll the mouse wheel over the preview to zoom.",L"Колесо мыши над изображением изменяет масштаб."));
    RECT nr{24,535,680,570};DrawTextW(dc,note.c_str(),-1,&nr,DT_LEFT|DT_WORDBREAK);
   }
   EndPaint(w,&ps);return 0;}
- case WM_DESTROY:if(g_fractalBitmap)DeleteObject(g_fractalBitmap);if(g_fractalDC)DeleteDC(g_fractalDC);PostQuitMessage(0);return 0;
+ case WM_DESTROY:KillTimer(w,ID_ZOOM_TIMER);if(g_fractalBitmap)DeleteObject(g_fractalBitmap);if(g_fractalDC)DeleteDC(g_fractalDC);PostQuitMessage(0);return 0;
  }
  return DefWindowProcW(w,m,wp,lp);
 }
