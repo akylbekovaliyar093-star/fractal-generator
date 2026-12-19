@@ -11,7 +11,7 @@
 namespace {
 constexpr int APP_W=1120, APP_H=760;
 constexpr int ID_FRACTAL=1001, ID_LANGUAGE=1002, ID_ITERATIONS=1003, ID_GENERATE=1004, ID_RESET=1005;
-HWND g_fractal{},g_language{},g_iterations{},g_status{};
+HWND g_fractal{},g_language{},g_iterations{},g_status{},g_title{},g_iterationLabel{},g_generateButton{},g_resetButton{};
 HDC g_memDC{};
 int g_width=900,g_height=650,g_maxIterations=350,g_selected=0;
 double g_centerX=-0.5,g_centerY=0.0,g_scale=3.2;
@@ -73,6 +73,14 @@ void setStatus(){
  if(!g_status)return;std::wostringstream s;s<<tr(L"Ready",L"Готово")<<L" | "<<(g_selected+1)<<L"/101 | "<<tr(L"Zoom: ",L"Приближение: ")<<(3.2/g_scale)<<L"x";
  SetWindowTextW(g_status,s.str().c_str());
 }
+void applyLanguage(){
+ SetWindowTextW(g_title,tr(L"Fractal Generator+",L"Генератор фракталов+").c_str());
+ SetWindowTextW(g_iterationLabel,tr(L"Iterations:",L"Итерации:").c_str());
+ SetWindowTextW(g_generateButton,tr(L"Generate",L"Создать").c_str());
+ SetWindowTextW(g_resetButton,tr(L"Reset zoom",L"Сбросить масштаб").c_str());
+ SendMessageW(g_language,CB_SETCURSEL,g_russian?0:1,0);
+ setStatus();
+}
 void generate(){
  wchar_t buf[32]{};GetWindowTextW(g_iterations,buf,32);int n=_wtoi(buf);if(n<50)n=50;if(n>5000)n=5000;g_maxIterations=n;
  g_selected=static_cast<int>(SendMessageW(g_fractal,CB_GETCURSEL,0,0));if(g_selected<0)g_selected=0;
@@ -82,23 +90,24 @@ LRESULT CALLBACK WndProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
  switch(msg){
  case WM_CREATE:{
   addNames();HFONT font=static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-  CreateWindowW(L"STATIC",L"Fractal Generator+",WS_CHILD|WS_VISIBLE,18,12,300,32,hwnd,nullptr,nullptr,nullptr);
+  g_title=CreateWindowW(L"STATIC",L"Fractal Generator+",WS_CHILD|WS_VISIBLE,18,12,300,32,hwnd,nullptr,nullptr,nullptr);
   g_fractal=CreateWindowW(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_CHILD|WS_VISIBLE|WS_VSCROLL,18,52,250,300,hwnd,(HMENU)ID_FRACTAL,nullptr,nullptr);
   for(auto& n:g_names)SendMessageW(g_fractal,CB_ADDSTRING,0,(LPARAM)n.c_str());SendMessageW(g_fractal,CB_SETCURSEL,0,0);
   g_language=CreateWindowW(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_CHILD|WS_VISIBLE,280,52,140,120,hwnd,(HMENU)ID_LANGUAGE,nullptr,nullptr);
   SendMessageW(g_language,CB_ADDSTRING,0,(LPARAM)L"Русский");SendMessageW(g_language,CB_ADDSTRING,0,(LPARAM)L"English");SendMessageW(g_language,CB_SETCURSEL,0,0);
-  CreateWindowW(L"STATIC",L"Iterations:",WS_CHILD|WS_VISIBLE,440,56,70,22,hwnd,nullptr,nullptr,nullptr);
+  g_iterationLabel=CreateWindowW(L"STATIC",L"Iterations:",WS_CHILD|WS_VISIBLE,440,56,70,22,hwnd,nullptr,nullptr,nullptr);
   g_iterations=CreateWindowW(L"EDIT",L"350",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,515,52,70,24,hwnd,(HMENU)ID_ITERATIONS,nullptr,nullptr);
-  CreateWindowW(L"BUTTON",L"Generate",WS_CHILD|WS_VISIBLE,600,50,110,28,hwnd,(HMENU)ID_GENERATE,nullptr,nullptr);
-  CreateWindowW(L"BUTTON",L"Reset zoom",WS_CHILD|WS_VISIBLE,720,50,110,28,hwnd,(HMENU)ID_RESET,nullptr,nullptr);
+  g_generateButton=CreateWindowW(L"BUTTON",L"Generate",WS_CHILD|WS_VISIBLE,600,50,110,28,hwnd,(HMENU)ID_GENERATE,nullptr,nullptr);
+  g_resetButton=CreateWindowW(L"BUTTON",L"Reset zoom",WS_CHILD|WS_VISIBLE,720,50,110,28,hwnd,(HMENU)ID_RESET,nullptr,nullptr);
   g_status=CreateWindowW(L"STATIC",L"Ready",WS_CHILD|WS_VISIBLE,850,54,250,24,hwnd,nullptr,nullptr,nullptr);
+  applyLanguage();
   HDC dc=GetDC(hwnd);g_memDC=CreateCompatibleDC(dc);ReleaseDC(hwnd,dc);render();
   for(HWND c=GetWindow(hwnd,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))SendMessageW(c,WM_SETFONT,(WPARAM)font,TRUE);
   return 0;}
  case WM_COMMAND:
   if(LOWORD(wp)==ID_GENERATE){generate();return 0;}
   if(LOWORD(wp)==ID_RESET){g_centerX=-0.5;g_centerY=0;g_scale=3.2;render();setStatus();InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-  if(LOWORD(wp)==ID_LANGUAGE&&HIWORD(wp)==CBN_SELCHANGE){g_russian=SendMessageW(g_language,CB_GETCURSEL,0,0)==0;setStatus();InvalidateRect(hwnd,nullptr,FALSE);}
+  if(LOWORD(wp)==ID_LANGUAGE&&HIWORD(wp)==CBN_SELCHANGE){g_russian=SendMessageW(g_language,CB_GETCURSEL,0,0)==0;applyLanguage();InvalidateRect(hwnd,nullptr,FALSE);}
   return 0;
  case WM_MOUSEWHEEL:{
   POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&p);
