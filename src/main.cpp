@@ -9,116 +9,108 @@
 #include <sstream>
 
 namespace {
-constexpr int APP_W=1120, APP_H=760;
-constexpr int ID_FRACTAL=1001, ID_LANGUAGE=1002, ID_ITERATIONS=1003, ID_GENERATE=1004, ID_RESET=1005;
-HWND g_fractal{},g_language{},g_iterations{},g_status{},g_title{},g_iterationLabel{},g_generateButton{},g_resetButton{};
-HDC g_memDC{};
-int g_width=900,g_height=650,g_maxIterations=350,g_selected=0;
-double g_centerX=-0.5,g_centerY=0.0,g_scale=3.2;
-bool g_russian=true;
-std::vector<unsigned int> g_pixels;
+enum { ID_BACK=2001, ID_LANGUAGE=2002, ID_ITERATIONS=2003, ID_GENERATE=2004 };
+HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_status{};
+bool g_russian=true,g_detail=false;
+int g_selected=0,g_scroll=0,g_maxIterations=350;
+double g_cx=-0.5,g_cy=0,g_scale=3.2;
 std::vector<std::wstring> g_names;
-void addNames(){
- const wchar_t* names[]={
- L"Mandelbrot",L"Julia",L"Burning Ship",L"Tricorn",L"Celtic",L"Buffalo",L"Perpendicular",L"Burning Ship Julia",
- L"Nova",L"Phoenix",L"Multibrot 3",L"Multibrot 4",L"Multibrot 5",L"Multibrot 6",L"Multibrot 7",L"Multibrot 8",
- L"Julia 2",L"Julia 3",L"Julia 4",L"Julia 5",L"Julia 6",L"Julia 7",L"Julia 8",L"Julia 9",
- L"Tricorn Julia",L"Celtic Julia",L"Buffalo Julia",L"Perpendicular Julia",L"Ship 2",L"Ship 3",L"Ship 4",L"Ship 5",
- L"Burning Ship Power 6",L"Burning Ship Power 7",L"Burning Ship Power 8",L"Burning Ship Power 9",
- L"Multibrot 9",L"Multibrot 10",L"Multibrot 11",L"Multibrot 12",L"Multibrot 13",L"Multibrot 14",L"Multibrot 15",L"Multibrot 16",
- L"Julia 10",L"Julia 11",L"Julia 12",L"Julia 13",L"Julia 14",L"Julia 15",L"Julia 16",L"Julia 17",
- L"Orbit Trap",L"Spider",L"Man O War",L"Heart",L"Douady Rabbit",L"Siegel Disk",L"San Marco",L"Airplane",
- L"Elephant Valley",L"Triple Spiral",L"Circle",L"Four Corners",L"Star",L"Cross",L"Spiral",L"Dragon",
- L"Feather",L"Lightning",L"Galaxy",L"Coral",L"Snowflake",L"Fern",L"Tree",L"Sierpinski Triangle",
- L"Sierpinski Carpet",L"Menger Sponge",L"Koch Curve",L"Koch Snowflake",L"Cantor Set",L"Vicsek",L"Hilbert Curve",L"Peano Curve",
- L"Levy C Curve",L"Dragon Curve",L"T-Square",L"Apollonian Gasket",L"Barnsley Fern",L"Fractal Flame",L"IFS Fractal",L"Random Tree",
- L"Quaternion Julia",L"3D Mandelbulb",L"3D Mandelbox",L"3D Menger Sponge",L"3D Sierpinski",L"3D Apollonian",L"3D Quaternion Julia",L"3D Hybrid",L"3D Quaternion Slice"};
- for(auto n:names)g_names.emplace_back(n);
-}
+HDC g_fractalDC{}; HBITMAP g_fractalBitmap{}; int g_fw=620,g_fh=375;
+std::vector<DWORD> g_pixels;
 std::wstring tr(const wchar_t* en,const wchar_t* ru){return g_russian?ru:en;}
-unsigned int color(int i,int maxIt){
- if(i>=maxIt)return RGB(4,6,16); double t=static_cast<double>(i)/maxIt;
- int r=static_cast<int>(9*(1-t)*t*t*t*255),g=static_cast<int>(15*(1-t)*(1-t)*t*t*255),b=static_cast<int>(8.5*(1-t)*(1-t)*(1-t)*t*255);
- return RGB(r,g,b);
+void initNames(){
+ const wchar_t* a[]={
+ L"Mandelbrot",L"Julia",L"Burning Ship",L"Tricorn",L"Celtic",L"Buffalo",L"Perpendicular",L"Burning Ship Julia",L"Nova",L"Phoenix",
+ L"Multibrot 3",L"Multibrot 4",L"Multibrot 5",L"Multibrot 6",L"Multibrot 7",L"Multibrot 8",L"Julia 2",L"Julia 3",L"Julia 4",L"Julia 5",
+ L"Julia 6",L"Julia 7",L"Julia 8",L"Julia 9",L"Tricorn Julia",L"Celtic Julia",L"Buffalo Julia",L"Perpendicular Julia",L"Ship 2",L"Ship 3",
+ L"Ship 4",L"Ship 5",L"Burning Ship Power 6",L"Burning Ship Power 7",L"Burning Ship Power 8",L"Burning Ship Power 9",L"Multibrot 9",L"Multibrot 10",L"Multibrot 11",L"Multibrot 12",
+ L"Multibrot 13",L"Multibrot 14",L"Multibrot 15",L"Multibrot 16",L"Julia 10",L"Julia 11",L"Julia 12",L"Julia 13",L"Julia 14",L"Julia 15",
+ L"Julia 16",L"Julia 17",L"Orbit Trap",L"Spider",L"Man O War",L"Heart",L"Douady Rabbit",L"Siegel Disk",L"San Marco",L"Airplane",
+ L"Elephant Valley",L"Triple Spiral",L"Circle",L"Four Corners",L"Star",L"Cross",L"Spiral",L"Dragon",L"Feather",L"Lightning",
+ L"Galaxy",L"Coral",L"Snowflake",L"Fern",L"Tree",L"Sierpinski Triangle",L"Sierpinski Carpet",L"Menger Sponge",L"Koch Curve",L"Koch Snowflake",
+ L"Cantor Set",L"Vicsek",L"Hilbert Curve",L"Peano Curve",L"Levy C Curve",L"Dragon Curve",L"T-Square",L"Apollonian Gasket",L"Barnsley Fern",L"Fractal Flame",
+ L"IFS Fractal",L"Random Tree",L"Quaternion Julia",L"3D Mandelbulb",L"3D Mandelbox",L"3D Menger Sponge",L"3D Sierpinski",L"3D Apollonian",L"3D Quaternion Julia",L"3D Hybrid",L"3D Quaternion Slice"};
+ for(auto n:a)g_names.emplace_back(n);
 }
-int iterate(double x,double y,int kind,int maxIt){
- std::complex<double> z(0,0),c(x,y);
- if(kind==1||(kind>=16&&kind<=27)){z=c;c={-0.745+0.015*(kind%7),0.186-0.012*(kind%5)};}
- int power=2+(kind%7);
- for(int i=0;i<maxIt;++i){
-  double a=z.real(),b=z.imag();
-  if(kind==2||(kind>=28&&kind<=35)){a=std::abs(a);b=std::abs(b);}
-  else if(kind==3||kind==24)b=-b;
-  else if(kind==4||kind==25)a=std::abs(a);
-  else if(kind==5||kind==26){a=std::abs(a);b=std::abs(b);}
-  z=std::pow(std::complex<double>(a,b),power)+c;
-  if(kind==9)z+=std::complex<double>(-0.5,0);
-  if(std::norm(z)>256.0)return i;
- }
- return maxIt;
+DWORD palette(int i){if(i>=g_maxIterations)return RGB(5,7,17);double t=(double)i/g_maxIterations;return RGB((int)(9*(1-t)*t*t*t*255),(int)(15*(1-t)*(1-t)*t*t*255),(int)(8.5*(1-t)*(1-t)*(1-t)*t*255));}
+int fractalIter(double x,double y){
+ std::complex<double> z(0,0),c(x,y);if(g_selected==1){z=c;c={-.745,.186};}
+ int p=2+(g_selected%7);
+ for(int i=0;i<g_maxIterations;i++){double a=z.real(),b=z.imag();if(g_selected==2||g_selected==28||g_selected==29){a=abs(a);b=abs(b);}if(g_selected==3)b=-b;z=pow(std::complex<double>(a,b),p)+c;if(norm(z)>256)return i;}return g_maxIterations;
 }
-void render(){
- if(!g_memDC)return;
- BITMAPINFO bmi{};bmi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bmi.bmiHeader.biWidth=g_width;bmi.bmiHeader.biHeight=-g_height;
- bmi.bmiHeader.biPlanes=1;bmi.bmiHeader.biBitCount=32;bmi.bmiHeader.biCompression=BI_RGB;
- g_pixels.resize(static_cast<size_t>(g_width)*g_height);double aspect=static_cast<double>(g_width)/g_height;
- for(int py=0;py<g_height;++py)for(int px=0;px<g_width;++px){
-  double x=g_centerX+((px/static_cast<double>(g_width))-0.5)*g_scale*aspect;
-  double y=g_centerY+((py/static_cast<double>(g_height))-0.5)*g_scale;
-  g_pixels[static_cast<size_t>(py)*g_width+px]=color(iterate(x,y,g_selected,g_maxIterations),g_maxIterations);
- }
- StretchDIBits(g_memDC,0,0,g_width,g_height,0,0,g_width,g_height,g_pixels.data(),&bmi,DIB_RGB_COLORS,SRCCOPY);
+void makeFractal(){
+ if(!g_fractalDC)return;
+ BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=g_fw;bi.bmiHeader.biHeight=-g_fh;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
+ g_pixels.resize((size_t)g_fw*g_fh);double aspect=(double)g_fw/g_fh;
+ for(int y=0;y<g_fh;y++)for(int x=0;x<g_fw;x++){double re=g_cx+((double)x/g_fw-.5)*g_scale*aspect,im=g_cy+((double)y/g_fh-.5)*g_scale;g_pixels[(size_t)y*g_fw+x]=palette(fractalIter(re,im));}
+ StretchDIBits(g_fractalDC,0,0,g_fw,g_fh,0,0,g_fw,g_fh,g_pixels.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
 }
-void setStatus(){
- if(!g_status)return;std::wostringstream s;s<<tr(L"Ready",L"Готово")<<L" | "<<(g_selected+1)<<L"/101 | "<<tr(L"Zoom: ",L"Приближение: ")<<(3.2/g_scale)<<L"x";
- SetWindowTextW(g_status,s.str().c_str());
+void showDetail(HWND w,bool detail){
+ g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);
+ InvalidateRect(w,nullptr,TRUE);
 }
 void applyLanguage(){
- SetWindowTextW(g_title,tr(L"Fractal Generator+",L"Генератор фракталов+").c_str());
- SetWindowTextW(g_iterationLabel,tr(L"Iterations:",L"Итерации:").c_str());
- SetWindowTextW(g_generateButton,tr(L"Generate",L"Создать").c_str());
- SetWindowTextW(g_resetButton,tr(L"Reset zoom",L"Сбросить масштаб").c_str());
- SendMessageW(g_language,CB_SETCURSEL,g_russian?0:1,0);
- setStatus();
+ SetWindowTextW(g_back,tr(L"Back to gallery",L"Назад в галерею").c_str());
+ SetWindowTextW(g_iterationLabel,tr(L"Iterations",L"Количество итераций").c_str());
+ SetWindowTextW(g_generate,tr(L"Generate",L"Сгенерировать").c_str());
+ SetWindowTextW(g_status,tr(L"Ready",L"Готово").c_str());
 }
-void generate(){
- wchar_t buf[32]{};GetWindowTextW(g_iterations,buf,32);int n=_wtoi(buf);if(n<50)n=50;if(n>5000)n=5000;g_maxIterations=n;
- g_selected=static_cast<int>(SendMessageW(g_fractal,CB_GETCURSEL,0,0));if(g_selected<0)g_selected=0;
- render();setStatus();InvalidateRect(GetParent(g_fractal),nullptr,FALSE);
+void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
+ HBRUSH bg=CreateSolidBrush(RGB(7,9,18));RECT r{x,y,x+w,y+h};FillRect(dc,&r,bg);DeleteObject(bg);
+ HPEN pen=CreatePen(PS_SOLID,1,RGB(35,55,80));HGDIOBJ old=SelectObject(dc,pen);
+ HBRUSH blue=CreateSolidBrush(RGB(20+(idx*17)%45,105+(idx*13)%100,220));HGDIOBJ ob=SelectObject(dc,blue);
+ if(idx==77||idx>=93){for(int yy=0;yy<3;yy++)for(int xx=0;xx<3;xx++)if((xx==1&&yy==1)||((idx+xx+yy)%4==0))Rectangle(dc,x+w/2-42+xx*28,y+h/2-42+yy*28,x+w/2-16+xx*28,y+h/2-16+yy*28);}
+ else {Ellipse(dc,x+w/2-48,y+h/2-35,x+w/2+48,y+h/2+35);Ellipse(dc,x+w/2-78,y+h/2-12,x+w/2-38,y+h/2+12);for(int k=0;k<8;k++){int px=x+w/2+(int)(58*cos(k*3.14159/4)),py=y+h/2+(int)(43*sin(k*3.14159/4));Ellipse(dc,px-7,py-7,px+7,py+7);}}
+ SelectObject(dc,ob);DeleteObject(blue);SelectObject(dc,old);DeleteObject(pen);
 }
-LRESULT CALLBACK WndProc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
- switch(msg){
+LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
+ switch(m){
  case WM_CREATE:{
-  addNames();HFONT font=static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
-  g_title=CreateWindowW(L"STATIC",L"Fractal Generator+",WS_CHILD|WS_VISIBLE,18,12,300,32,hwnd,nullptr,nullptr,nullptr);
-  g_fractal=CreateWindowW(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_CHILD|WS_VISIBLE|WS_VSCROLL,18,52,250,300,hwnd,(HMENU)ID_FRACTAL,nullptr,nullptr);
-  for(auto& n:g_names)SendMessageW(g_fractal,CB_ADDSTRING,0,(LPARAM)n.c_str());SendMessageW(g_fractal,CB_SETCURSEL,0,0);
-  g_language=CreateWindowW(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_CHILD|WS_VISIBLE,280,52,140,120,hwnd,(HMENU)ID_LANGUAGE,nullptr,nullptr);
+  initNames();HFONT f=(HFONT)GetStockObject(DEFAULT_GUI_FONT);
+  g_back=CreateWindowW(L"BUTTON",L"Back to gallery",WS_CHILD|WS_VISIBLE,24,24,150,34,w,(HMENU)ID_BACK,nullptr,nullptr);
+  g_language=CreateWindowW(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_CHILD|WS_VISIBLE,1040,24,150,100,w,(HMENU)ID_LANGUAGE,nullptr,nullptr);
   SendMessageW(g_language,CB_ADDSTRING,0,(LPARAM)L"Русский");SendMessageW(g_language,CB_ADDSTRING,0,(LPARAM)L"English");SendMessageW(g_language,CB_SETCURSEL,0,0);
-  g_iterationLabel=CreateWindowW(L"STATIC",L"Iterations:",WS_CHILD|WS_VISIBLE,440,56,70,22,hwnd,nullptr,nullptr,nullptr);
-  g_iterations=CreateWindowW(L"EDIT",L"350",WS_CHILD|WS_VISIBLE|WS_BORDER|ES_NUMBER,515,52,70,24,hwnd,(HMENU)ID_ITERATIONS,nullptr,nullptr);
-  g_generateButton=CreateWindowW(L"BUTTON",L"Generate",WS_CHILD|WS_VISIBLE,600,50,110,28,hwnd,(HMENU)ID_GENERATE,nullptr,nullptr);
-  g_resetButton=CreateWindowW(L"BUTTON",L"Reset zoom",WS_CHILD|WS_VISIBLE,720,50,110,28,hwnd,(HMENU)ID_RESET,nullptr,nullptr);
-  g_status=CreateWindowW(L"STATIC",L"Ready",WS_CHILD|WS_VISIBLE,850,54,250,24,hwnd,nullptr,nullptr,nullptr);
-  applyLanguage();
-  HDC dc=GetDC(hwnd);g_memDC=CreateCompatibleDC(dc);ReleaseDC(hwnd,dc);render();
-  for(HWND c=GetWindow(hwnd,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))SendMessageW(c,WM_SETFONT,(WPARAM)font,TRUE);
-  return 0;}
+  g_iterationLabel=CreateWindowW(L"STATIC",L"Количество итераций",WS_CHILD,720,110,250,28,w,nullptr,nullptr,nullptr);
+  g_iterations=CreateWindowW(L"EDIT",L"350",WS_CHILD|WS_BORDER|ES_NUMBER,720,145,220,36,w,(HMENU)ID_ITERATIONS,nullptr,nullptr);
+  g_generate=CreateWindowW(L"BUTTON",L"Сгенерировать",WS_CHILD,900,440,260,60,w,(HMENU)ID_GENERATE,nullptr,nullptr);
+  g_status=CreateWindowW(L"STATIC",L"Готово",WS_CHILD,720,510,400,30,w,nullptr,nullptr,nullptr);
+  HDC dc=GetDC(w);g_fractalDC=CreateCompatibleDC(dc);g_fractalBitmap=CreateCompatibleBitmap(dc,g_fw,g_fh);SelectObject(g_fractalDC,g_fractalBitmap);ReleaseDC(w,dc);
+  for(HWND c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))SendMessageW(c,WM_SETFONT,(WPARAM)f,TRUE);
+  makeFractal();applyLanguage();showDetail(w,false);return 0;}
  case WM_COMMAND:
-  if(LOWORD(wp)==ID_GENERATE){generate();return 0;}
-  if(LOWORD(wp)==ID_RESET){g_centerX=-0.5;g_centerY=0;g_scale=3.2;render();setStatus();InvalidateRect(hwnd,nullptr,FALSE);return 0;}
-  if(LOWORD(wp)==ID_LANGUAGE&&HIWORD(wp)==CBN_SELCHANGE){g_russian=SendMessageW(g_language,CB_GETCURSEL,0,0)==0;applyLanguage();InvalidateRect(hwnd,nullptr,FALSE);}
+  if(LOWORD(wp)==ID_BACK){showDetail(w,false);return 0;}
+  if(LOWORD(wp)==ID_LANGUAGE&&HIWORD(wp)==CBN_SELCHANGE){g_russian=SendMessageW(g_language,CB_GETCURSEL,0,0)==0;applyLanguage();InvalidateRect(w,nullptr,TRUE);return 0;}
+  if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);g_maxIterations=std::clamp(_wtoi(b),50,5000);makeFractal();InvalidateRect(w,nullptr,FALSE);return 0;}
   return 0;
- case WM_MOUSEWHEEL:{
-  POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(hwnd,&p);
-  if(p.y>90){g_scale*=GET_WHEEL_DELTA_WPARAM(wp)>0?0.78:1.28;render();setStatus();InvalidateRect(hwnd,nullptr,FALSE);}return 0;}
- case WM_PAINT:{PAINTSTRUCT ps;HDC dc=BeginPaint(hwnd,&ps);if(g_memDC)BitBlt(dc,18,96,g_width,g_height,g_memDC,0,0,SRCCOPY);EndPaint(hwnd,&ps);return 0;}
- case WM_DESTROY:if(g_memDC)DeleteDC(g_memDC);PostQuitMessage(0);return 0;
- }return DefWindowProcW(hwnd,msg,wp,lp);
+ case WM_LBUTTONDOWN:
+  if(!g_detail){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;if(x>=24&&col>=0&&col<4&&row>=0){int idx=row*4+col;if(idx<(int)g_names.size()){g_selected=idx;g_cx=-.5;g_cy=0;g_scale=3.2;makeFractal();showDetail(w,true);}}}return 0;
+ case WM_MOUSEWHEEL:
+  if(!g_detail){g_scroll-=GET_WHEEL_DELTA_WPARAM(wp)/120*70;g_scroll=std::clamp(g_scroll,0,((int)g_names.size()+3)/4*220-500);InvalidateRect(w,nullptr,TRUE);}
+  else {g_scale*=GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25;makeFractal();InvalidateRect(w,nullptr,FALSE);}return 0;
+ case WM_PAINT:{
+  PAINTSTRUCT ps;HDC dc=BeginPaint(w,&ps);RECT rc;GetClientRect(w,&rc);
+  if(!g_detail){
+   SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(20,20,20));
+   for(int i=0;i<(int)g_names.size();i++){int col=i%4,row=i/4;int x=24+col*270,y=80+row*220-g_scroll;if(y<-190||y>rc.bottom)continue;
+    drawThumb(dc,x,y,240,150,i);RECT t{x,y+158,x+245,y+184};DrawTextW(dc,g_names[i].c_str(),-1,&t,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
+    std::wstring sub=(i==0?tr(L"An infinite set with a complex boundary",L"Бесконечное множество со сложной границей"):i==77?tr(L"A 3D fractal made from repeating cubes",L"3D-фрактал из повторяющихся кубов"):tr(L"Explore this fractal",L"Открыть этот фрактал"));
+    RECT s{x,y+184,x+245,y+204};SetTextColor(dc,RGB(95,95,95));DrawTextW(dc,sub.c_str(),-1,&s,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);SetTextColor(dc,RGB(20,20,20));
+   }
+  }else{
+   BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
+   SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(15,15,15));HFONT big=CreateFontW(28,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ old=SelectObject(dc,big);
+   RECT title{24,480,650,530};DrawTextW(dc,g_names[g_selected].c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
+   std::wstring note=(g_selected>=93?tr(L"3D preview mode: volumetric renderer is planned.",L"Режим 3D: объёмный рендерер будет добавлен позже."):tr(L"Scroll the mouse wheel over the preview to zoom.",L"Колесо мыши над изображением изменяет масштаб."));
+   RECT nr{24,535,680,570};DrawTextW(dc,note.c_str(),-1,&nr,DT_LEFT|DT_WORDBREAK);
+  }
+  EndPaint(w,&ps);return 0;}
+ case WM_DESTROY:if(g_fractalBitmap)DeleteObject(g_fractalBitmap);if(g_fractalDC)DeleteDC(g_fractalDC);PostQuitMessage(0);return 0;
+ }
+ return DefWindowProcW(w,m,wp,lp);
 }
 }
-int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,PWSTR,int show){
- WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=instance;wc.lpszClassName=L"FractalGeneratorPlusWindow";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
- HWND hwnd=CreateWindowW(wc.lpszClassName,L"Fractal Generator+",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,APP_W,APP_H,nullptr,nullptr,instance,nullptr);
- if(!hwnd)return 1;ShowWindow(hwnd,show);UpdateWindow(hwnd);MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return static_cast<int>(msg.wParam);
+int WINAPI wWinMain(HINSTANCE h,HINSTANCE,PWSTR,int show){
+ WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=h;wc.lpszClassName=L"FractalGeneratorPlus";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
+ HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
+ ShowWindow(w,show);UpdateWindow(w);MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
