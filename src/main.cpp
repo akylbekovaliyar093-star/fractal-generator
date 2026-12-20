@@ -25,7 +25,7 @@ constexpr UINT WM_RENDER_DONE=WM_APP+41;
 HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_status{},g_search{},g_export{},g_background{},g_backgroundLabel{},g_fernPoints{},g_fernPointsLabel{},g_fernTilt{},g_fernTiltLabel{};
 bool g_russian=true,g_detail=false;
 COLORREF g_backgroundColor=RGB(5,8,18);
-int g_selected=0,g_scroll=0,g_maxIterations=350,g_fernPointCount=180000; double g_fernTilt=0.0;
+int g_selected=0,g_scroll=0,g_maxIterations=350,g_fernPointCount=180000; double g_fernTiltAngle=0.0;
 double g_cx=-0.5,g_cy=0,g_scale=3.2;
 bool g_panActive=false;int g_panLastX=0,g_panLastY=0,g_panDx=0,g_panDy=0;
 bool g_drag3D=false;double g_rotX=0.35,g_rotY=0.65,g_cameraDist=4.5;
@@ -226,7 +226,7 @@ void makeFractal(HWND hwnd){
  if(g_renderCancel)g_renderCancel->store(true,std::memory_order_relaxed);
  auto cancel=std::make_shared<std::atomic<bool>>(false);g_renderCancel=cancel;
  const auto generation=++g_renderGeneration;
- const int width=g_fw,height=g_fh,selected=g_selected,maxIterations=g_maxIterations,fernPoints=g_fernPointCount; const double fernTilt=g_fernTilt;
+ const int width=g_fw,height=g_fh,selected=g_selected,maxIterations=g_maxIterations,fernPoints=g_fernPointCount; const double fernTilt=g_fernTiltAngle;
  const double cx=g_cx,cy=g_cy,scale=g_scale,rotX=g_rotX,rotY=g_rotY,cameraDist=g_cameraDist;
  std::thread([hwnd,cancel,generation,width,height,selected,maxIterations,fernPoints,fernTilt,cx,cy,scale,rotX,rotY,cameraDist](){
   auto result=new RenderResult();result->generation=generation;result->pixels.resize((size_t)width*height);
@@ -338,7 +338,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(LOWORD(wp)==ID_EXPORT){if(g_selected>=93&&g_selected<=100){bool ok=export3DModel(w,g_selected);SetWindowTextW(g_status,ok?tr(L"OBJ model exported.",L"3D-модель OBJ сохранена.").c_str():tr(L"Export cancelled or failed.",L"Экспорт отменён или не удался.").c_str());}return 0;}
   if(LOWORD(wp)==ID_SEARCH&&HIWORD(wp)==EN_CHANGE){rebuildVisible();InvalidateRect(w,nullptr,TRUE);return 0;}
   if(LOWORD(wp)==ID_LANGUAGE&&HIWORD(wp)==CBN_SELCHANGE){g_russian=SendMessageW(g_language,CB_GETCURSEL,0,0)==0;applyLanguage();InvalidateRect(w,nullptr,TRUE);return 0;}
-  if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);bool stepFractal=(g_selected==74||g_selected==77||g_selected==91);g_maxIterations=std::clamp(_wtoi(b),stepFractal?1:50,stepFractal?8:5000);if(g_selected==73||g_selected==88){wchar_t p[32]{},t[32]{};GetWindowTextW(g_fernPoints,p,32);GetWindowTextW(g_fernTilt,t,32);g_fernPointCount=std::clamp(_wtoi(p),1000,1000000);g_fernTilt=std::clamp(_wtof(t),-90.0,90.0);}makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
+  if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);bool stepFractal=(g_selected==74||g_selected==77||g_selected==91);g_maxIterations=std::clamp(_wtoi(b),stepFractal?1:50,stepFractal?8:5000);if(g_selected==73||g_selected==88){wchar_t p[32]{},t[32]{};GetWindowTextW(g_fernPoints,p,32);GetWindowTextW(g_fernTilt,t,32);g_fernPointCount=std::clamp(_wtoi(p),1000,1000000);g_fernTiltAngle=std::clamp(_wtof(t),-90.0,90.0);}makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
   return 0;
  case WM_LBUTTONDOWN:
   if(g_detail){
