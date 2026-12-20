@@ -333,9 +333,9 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
    }}
   }return 0;
  case WM_MOUSEMOVE:
-  if(g_detail&&g_panActive){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);g_panDx+=x-g_panLastX;g_panDy+=y-g_panLastY;g_panLastX=x;g_panLastY=y;}return 0;
+  if(g_detail&&g_panActive){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp),dx=x-g_panLastX,dy=y-g_panLastY;g_panLastX=x;g_panLastY=y;if(std::abs(dx)+std::abs(dy)>=2){if(g_drag3D){g_rotY+=(double)dx*0.008;g_rotX=std::clamp(g_rotX+(double)dy*0.008,-1.45,1.45);}else{g_cx-=(double)dx/g_fw*g_scale*((double)g_fw/g_fh);g_cy-=(double)dy/g_fh*g_scale;}makeFractal(w);InvalidateRect(w,nullptr,FALSE);}}return 0;
  case WM_LBUTTONUP:
-  if(g_detail&&g_panActive){ReleaseCapture();if(g_drag3D){g_rotY+=(double)g_panDx*0.008;g_rotX=std::clamp(g_rotX+(double)g_panDy*0.008,-1.45,1.45);}else{g_cx-=(double)g_panDx/g_fw*g_scale*((double)g_fw/g_fh);g_cy-=(double)g_panDy/g_fh*g_scale;}g_panActive=false;g_drag3D=false;g_panDx=g_panDy=0;makeFractal(w);InvalidateRect(w,nullptr,FALSE);}return 0;
+  if(g_detail&&g_panActive){ReleaseCapture();g_panActive=false;g_drag3D=false;g_panDx=g_panDy=0;}return 0;
  case WM_MOUSEWHEEL:
   if(!g_detail){g_scroll-=GET_WHEEL_DELTA_WPARAM(wp)/120*70;g_scroll=std::clamp(g_scroll,0,std::max(0,((int)g_visible.size()+3)/4*220-500));InvalidateRect(w,nullptr,TRUE);}
   else if(!g_panActive){if(g_selected>=93&&g_selected<=100){g_cameraDist=std::clamp(g_cameraDist*(GET_WHEEL_DELTA_WPARAM(wp)>0?0.85:1.18),2.0,12.0);makeFractal(w);InvalidateRect(w,nullptr,FALSE);}else{POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(w,&p);zoomAt(w,GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25,p.x,p.y);}}return 0;
