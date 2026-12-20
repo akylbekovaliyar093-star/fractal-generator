@@ -84,6 +84,7 @@ void render3D(std::vector<DWORD>& pixels,int w,int h,int id,double rotX,double r
  }}
 }
 int fractalIter(double x,double y,int selected,int maxIterations,const std::atomic<bool>& cancel){
+ if(selected==92){double a=x,b=y,c=0,d=0;const double ca=-0.18,cb=0.62,cc=0.12,cd=-0.08;for(int i=0;i<maxIterations;i++){if((i&31)==0&&cancel.load(std::memory_order_relaxed))return maxIterations;double na=a*a-b*b-c*c-d*d+ca,nb=2*a*b+cb,nc=2*a*c+cc,nd=2*a*d+cd;a=na;b=nb;c=nc;d=nd;if(a*a+b*b+c*c+d*d>64)return i;}return maxIterations;}
  std::complex<double> c(x,y),z(0,0),previous(0,0);
  const bool julia=(selected>=16&&selected<=23)||(selected>=44&&selected<=51)||selected==1||selected==7||selected==24||selected==25||selected==26||selected==27;
  if(julia){z=c;int n=(selected>=44?selected-43:(selected>=16?selected-15:2));double a=0.285+0.035*(n%5),b=0.01+0.055*(n%4);c={-0.72+a*0.15,-0.18+b};}
@@ -92,10 +93,10 @@ int fractalIter(double x,double y,int selected,int maxIterations,const std::atom
  if(selected==8){z={x,y};}
  int power=2;
  if(selected>=10&&selected<=15)power=selected-7;
- if(selected>=36&&selected<=43)power=selected-33;
+ if(selected>=36&&selected<=43)power=selected-27;
  if(selected>=16&&selected<=23)power=2+(selected-16)%5;
  if(selected>=44&&selected<=51)power=2+(selected-44)%6;
- if(selected>=28&&selected<=35)power=2+(selected-27);
+ if(selected>=28&&selected<=35)power=selected-26;
  for(int i=0;i<maxIterations;i++){
   if((i&31)==0&&cancel.load(std::memory_order_relaxed))return maxIterations;
   const std::complex<double> old=z;
