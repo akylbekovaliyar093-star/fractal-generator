@@ -2,7 +2,7 @@
 
 A native Windows desktop application for exploring a catalogue of 101 fractal presets.
 
-## First prototype (0.1.0)
+## Release 0.1.1
 - Native Win32 interface; no runtime installation required.
 - 101 selectable presets.
 - Adjustable iteration count before generation.
