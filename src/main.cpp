@@ -18,7 +18,7 @@ HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_stat
 bool g_russian=true,g_detail=false;
 int g_selected=0,g_scroll=0,g_maxIterations=350;
 double g_cx=-0.5,g_cy=0,g_scale=3.2;
-double g_zoomStart=3.2,g_zoomTarget=3.2,g_zoomVisual=3.2;ULONGLONG g_zoomStarted=0;bool g_zoomAnimating=false;
+double g_zoomStart=3.2,g_zoomTarget=3.2,g_zoomVisual=3.2,g_renderedScale=3.2;ULONGLONG g_zoomStarted=0;bool g_zoomAnimating=false,g_zoomRenderPending=false;
 std::vector<std::wstring> g_names;
 std::vector<std::wstring> g_namesRu;
 std::vector<std::vector<DWORD>> g_thumbCache(101);
@@ -77,14 +77,14 @@ void startZoom(HWND w,double factor){
   double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
   g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
   g_zoomStart=g_zoomVisual;
- }else {g_zoomStart=g_scale;g_zoomTarget=g_scale;}
+ }else {g_zoomStart=g_zoomVisual;g_zoomTarget=g_zoomVisual;g_zoomAnimating=true;}
  g_zoomTarget=std::clamp(g_zoomTarget*factor,1e-12,1e12);
- g_zoomStarted=now;g_zoomAnimating=true;SetTimer(w,ID_ZOOM_TIMER,16,nullptr);
+ g_zoomStarted=now;g_zoomAnimating=true;g_zoomRenderPending=false;SetTimer(w,ID_ZOOM_TIMER,16,nullptr);
 }
 void paintZoomPreview(HDC dc){
  HBRUSH black=CreateSolidBrush(RGB(0,0,0));RECT r{24,90,24+g_fw,90+g_fh};FillRect(dc,&r,black);DeleteObject(black);
  if(!g_fractalDC)return;
- double ratio=g_zoomVisual/g_scale;SetStretchBltMode(dc,HALFTONE);
+ double ratio=g_zoomVisual/g_renderedScale;SetStretchBltMode(dc,HALFTONE);
  if(ratio<1.0){
   int sw=std::max(1,(int)(g_fw*ratio)),sh=std::max(1,(int)(g_fh*ratio));
   int sx=(g_fw-sw)/2,sy=(g_fh-sh)/2;
@@ -109,13 +109,13 @@ void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
  const int tw=80,th=50;auto& pix=g_thumbCache[idx];
  if(pix.empty()){
   pix.resize((size_t)tw*th);double cx=(idx%9-4)*.055,cy=((idx/9)%7-3)*.045;
-  bool julia=(idx%3==1);double jc=-.72+(idx%11)*.035,jd=.19-(idx%7)*.04;
+  bool julia=(idx%3==1);double jc=-.72+(idx%17)*.021,jd=.19-(idx%13)*.027;int power=2+(idx%6);
   for(int py=0;py<th;py++)for(int px=0;px<tw;px++){
    double zx=julia?(px/(double)tw-.5)*3.1:0,zy=julia?(py/(double)th-.5)*2.0:0;
    double cr=julia?jc:(px/(double)tw-.5)*3.1+cx,ci=julia?jd:(py/(double)th-.5)*2.0+cy;
    int it=0;for(;it<48;it++){
     double ax=zx,ay=zy;if(idx%4==2){ax=abs(ax);ay=abs(ay);}if(idx%4==3)ay=-ay;
-    double nx=ax*ax-ay*ay+cr,ny=2*ax*ay+ci;zx=nx;zy=ny;
+    double rr=sqrt(ax*ax+ay*ay),ang=atan2(ay,ax),rp=pow(rr,power);zx=rp*cos(power*ang)+cr;zy=rp*sin(power*ang)+ci;
     if(zx*zx+zy*zy>64)break;
    }
    double t=it/48.0;pix[(size_t)py*tw+px]=RGB((BYTE)(8+235*t),(BYTE)(18+160*(1-t)),(BYTE)(55+195*(1-t)));
@@ -146,16 +146,16 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);g_maxIterations=std::clamp(_wtoi(b),50,5000);makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
   return 0;
  case WM_LBUTTONDOWN:
-  if(!g_detail){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;if(x>=24&&col>=0&&col<4&&row>=0){int idx=row*4+col;if(idx<(int)g_names.size()){g_selected=idx;g_cx=-.5;g_cy=0;g_scale=3.2;g_zoomStart=g_zoomTarget=g_zoomVisual=g_scale;g_zoomAnimating=false;KillTimer(w,ID_ZOOM_TIMER);makeFractal(w);showDetail(w,true);}}}return 0;
+  if(!g_detail){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;if(x>=24&&col>=0&&col<4&&row>=0){int idx=row*4+col;if(idx<(int)g_names.size()){g_selected=idx;g_cx=-.5;g_cy=0;g_scale=3.2;g_zoomStart=g_zoomTarget=g_zoomVisual=g_scale;g_renderedScale=g_scale;g_zoomAnimating=false;g_zoomRenderPending=false;KillTimer(w,ID_ZOOM_TIMER);makeFractal(w);showDetail(w,true);}}}return 0;
  case WM_MOUSEWHEEL:
   if(!g_detail){g_scroll-=GET_WHEEL_DELTA_WPARAM(wp)/120*70;g_scroll=std::clamp(g_scroll,0,((int)g_names.size()+3)/4*220-500);InvalidateRect(w,nullptr,TRUE);}
   else {startZoom(w,GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25);InvalidateRect(w,nullptr,FALSE);}return 0;
- case WM_RENDER_DONE:{auto result=(RenderResult*)lp;if(result){if(result->generation==g_renderGeneration.load()){presentFractal(result);InvalidateRect(w,nullptr,FALSE);}delete result;}return 0;}
+ case WM_RENDER_DONE:{auto result=(RenderResult*)lp;if(result){if(result->generation==g_renderGeneration.load()){presentFractal(result);g_renderedScale=g_scale;g_zoomRenderPending=false;g_zoomAnimating=false;InvalidateRect(w,nullptr,FALSE);}delete result;}return 0;}
  case WM_TIMER:
   if(wp==ID_ZOOM_TIMER&&g_zoomAnimating){
    ULONGLONG now=GetTickCount64();double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
    g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
-   if(t>=1.0){KillTimer(w,ID_ZOOM_TIMER);g_zoomAnimating=false;g_scale=g_zoomTarget;g_zoomVisual=g_scale;makeFractal(w);}
+   if(t>=1.0){KillTimer(w,ID_ZOOM_TIMER);g_scale=g_zoomTarget;g_zoomVisual=g_scale;g_zoomRenderPending=true;makeFractal(w);}
    InvalidateRect(w,nullptr,FALSE);return 0;
   }return 0;
  case WM_PAINT:{
@@ -168,7 +168,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
     RECT s{x,y+184,x+245,y+204};SetTextColor(dc,RGB(95,95,95));DrawTextW(dc,sub.c_str(),-1,&s,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);SetTextColor(dc,RGB(20,20,20));
    }
   }else{
-   if(g_zoomAnimating)paintZoomPreview(dc);else BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
+   if(g_zoomAnimating||g_zoomRenderPending)paintZoomPreview(dc);else BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(15,15,15));HFONT big=CreateFontW(28,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ old=SelectObject(dc,big);
    RECT title{24,480,650,530};DrawTextW(dc,shownName(g_selected).c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
    std::wstring note=(g_selected>=93?tr(L"3D preview mode: volumetric renderer is planned.",L"Режим 3D: объёмный рендерер будет добавлен позже."):tr(L"Scroll the mouse wheel over the preview to zoom.",L"Колесо мыши над изображением изменяет масштаб."));
