@@ -1,6 +1,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <windowsx.h>
+#include <commctrl.h>
 #include <string>
 #include <vector>
 #include <complex>
@@ -210,6 +211,6 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE h,HINSTANCE,PWSTR,int show){
  WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=h;wc.lpszClassName=L"FractalGeneratorPlus";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
- HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.1.3",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
+ HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.1.4",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
  ShowWindow(w,show);UpdateWindow(w);MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
