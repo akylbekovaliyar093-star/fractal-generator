@@ -160,15 +160,15 @@ bool renderSpecial2D(std::vector<DWORD>& pixels,int w,int h,int id,double cx,dou
  auto dot=[&](double x,double y,DWORD color=RGB(90,205,150)){auto q=screen(x,y);if(q.first>=0&&q.first<w&&q.second>=0&&q.second<h)pixels[(size_t)q.second*w+q.first]=color;};
  auto line=[&](double x1,double y1,double x2,double y2,DWORD color=RGB(90,205,150)){auto a=screen(x1,y1),b=screen(x2,y2);int dx=std::abs(b.first-a.first),sx=a.first<b.first?1:-1,dy=-std::abs(b.second-a.second),sy=a.second<b.second?1:-1,err=dx+dy;for(;;){if(a.first>=0&&a.first<w&&a.second>=0&&a.second<h)pixels[(size_t)a.second*w+a.first]=color;if(a.first==b.first&&a.second==b.second)break;int e=2*err;if(e>=dy){err+=dy;a.first+=sx;}if(e<=dx){err+=dx;a.second+=sy;}}};
  if(id==73||id==88||id==90){
-  double x=0,y=0;unsigned int seed=1234567;const double tilt=fernTilt*3.14159265358979323846/180.0,ct=std::cos(tilt),st=std::sin(tilt);for(int i=0;i<fernPoints;i++){if((i&4095)==0&&cancel.load())return true;if((i&4095)==0&&cancel.load())return true;seed=1664525u*seed+1013904223u;double r=(seed>>8)*(1.0/16777216.0);double nx,ny;if(r<0.01){nx=0;ny=0.16*y;}else if(r<0.86){nx=0.85*x+0.04*y;ny=-0.04*x+0.85*y+1.6;}else if(r<0.93){nx=0.2*x-0.26*y;ny=0.23*x+0.22*y+1.6;}else{nx=-0.15*x+0.28*y;ny=0.26*x+0.24*y+0.44;}x=nx;y=ny;double fx=x/2.8-0.05,fy=(y-5.0)/5.5;dot(fx*ct-fy*st,fx*st+fy*ct,RGB(85,205,135));}return true;
+  double x=0,y=0;unsigned int seed=1234567;const double tilt=fernTilt*3.14159265358979323846/180.0,ct=std::cos(tilt),st=std::sin(tilt);for(int i=0;i<fernPoints;i++){if((i&4095)==0&&cancel.load())return true;seed=1664525u*seed+1013904223u;double r=(seed>>8)*(1.0/16777216.0);double nx,ny;if(r<0.01){nx=0;ny=0.16*y;}else if(r<0.86){nx=0.85*x+0.04*y;ny=-0.04*x+0.85*y+1.6;}else if(r<0.93){nx=0.2*x-0.26*y;ny=0.23*x+0.22*y+1.6;}else{nx=-0.15*x+0.28*y;ny=0.26*x+0.24*y+0.44;}x=nx;y=ny;double fx=x/2.8-0.05,fy=(y-5.0)/5.5;dot(fx*ct-fy*st,fx*st+fy*ct,RGB(85,205,135));}return true;
  }
  if(id==74||id==91){
   struct Branch{double x,y,angle,len;int depth;};std::vector<Branch> stack{{0,-0.85,1.57079632679,0.72,0}};
   while(!stack.empty()){if(cancel.load())return true;auto b=stack.back();stack.pop_back();if(b.depth>=iterations||b.len<0.006)continue;double ex=b.x+std::cos(b.angle)*b.len,ey=b.y+std::sin(b.angle)*b.len;line(b.x,b.y,ex,ey,RGB((BYTE)(60+b.depth*12),(BYTE)(175+b.depth*6),90));stack.push_back({ex,ey,b.angle-0.55,b.len*0.5,b.depth+1});stack.push_back({ex,ey,b.angle+0.55,b.len*0.5,b.depth+1});}return true;
  }
  if(id==77||id==81||id==86){
-  std::function<void(double,double,double,int)> square=[&](double x,double y,double size,int depth){if(cancel.load()||depth>7)return;double half=size/2;if(id==86){line(x-half,y-half,x+half,y-half);line(x+half,y-half,x+half,y+half);line(x+half,y+half,x-half,y+half);line(x-half,y+half,x-half,y-half);}else if(depth==0||id==77){line(x-half,y-half,x+half,y-half);line(x+half,y-half,x+half,y+half);line(x+half,y+half,x-half,y+half);line(x-half,y+half,x-half,y-half);}if(depth==0)return;for(int yy=-1;yy<=1;yy++)for(int xx=-1;xx<=1;xx++){if(id==77&&xx==0&&yy==0)continue;if(id==81&&std::abs(xx)+std::abs(yy)>1)continue;if(id==86&&xx==0&&yy==0)continue;square(x+xx*size/3,y+yy*size/3,size/3,depth-1);}};
-  square(0,0,1.7,5);return true;
+  std::function<void(double,double,double,int)> square=[&](double x,double y,double size,int depth){if(cancel.load()||depth>iterations)return;double half=size/2;if(id==86){line(x-half,y-half,x+half,y-half);line(x+half,y-half,x+half,y+half);line(x+half,y+half,x-half,y+half);line(x-half,y+half,x-half,y-half);}else if(depth==0||id==77){line(x-half,y-half,x+half,y-half);line(x+half,y-half,x+half,y+half);line(x+half,y+half,x-half,y+half);line(x-half,y+half,x-half,y-half);}if(depth==0)return;for(int yy=-1;yy<=1;yy++)for(int xx=-1;xx<=1;xx++){if(id==77&&xx==0&&yy==0)continue;if(id==81&&std::abs(xx)+std::abs(yy)>1)continue;if(id==86&&xx==0&&yy==0)continue;square(x+xx*size/3,y+yy*size/3,size/3,depth-1);}};
+  square(0,0,1.7,iterations);return true;
  }
  if(id==80){
   for(int level=0;level<7;level++){int count=1<<level;double y=0.72-level*0.21,seg=1.5/count;for(int i=0;i<count;i++)if((i%3)==0||level==0)line(-0.75+i*seg,y,-0.75+(i+1)*seg,y,RGB(100,190,240));}return true;
@@ -347,7 +347,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   }else{
    int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;
    if(x>=24&&col>=0&&col<4&&row>=0){int pos=row*4+col;if(pos<(int)g_visible.size()){
-    g_selected=g_visible[pos];g_cx=-.5;g_cy=0;g_scale=3.2;g_rotX=0.35;g_rotY=0.65;g_cameraDist=4.5;g_panActive=false;g_panDx=g_panDy=0;makeFractal(w);showDetail(w,true);
+    g_selected=g_visible[pos];g_cx=-.5;g_cy=0;g_scale=3.2;g_rotX=0.35;g_rotY=0.65;g_cameraDist=4.5;g_panActive=false;g_panDx=g_panDy=0;if(g_selected==74||g_selected==77||g_selected==91){g_maxIterations=4;SetWindowTextW(g_iterations,L"4");}else{g_maxIterations=350;SetWindowTextW(g_iterations,L"350");}makeFractal(w);showDetail(w,true);
    }}
   }return 0;
  case WM_MOUSEMOVE:
@@ -370,7 +370,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
    }
   }else{
    HBRUSH bg=CreateSolidBrush(g_backgroundColor);RECT imageRect{24,90,24+g_fw,90+g_fh};FillRect(dc,&imageRect,bg);DeleteObject(bg);
-   if(g_fractalDC){IntersectClipRect(dc,imageRect.left,imageRect.top,imageRect.right,imageRect.bottom);BitBlt(dc,24+(!g_drag3D&&g_panActive?g_panDx:0),90+(!g_drag3D&&g_panActive?g_panDy:0),g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);SelectClipRgn(dc,nullptr);}
+   if(g_fractalDC){int saved=SaveDC(dc);IntersectClipRect(dc,imageRect.left,imageRect.top,imageRect.right,imageRect.bottom);BitBlt(dc,24+(!g_drag3D&&g_panActive?g_panDx:0),90+(!g_drag3D&&g_panActive?g_panDy:0),g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);RestoreDC(dc,saved);}
    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(15,15,15));HFONT big=CreateFontW(28,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ old=SelectObject(dc,big);
    RECT title{24,480,650,530};DrawTextW(dc,shownName(g_selected).c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
    std::wstring note=(g_selected>=93&&g_selected<=100?tr(L"3D model: drag to rotate, mouse wheel to zoom.",L"3D-модель: перетаскивай мышью для вращения, колесо — масштаб."):tr(L"Drag to move the fractal view; use the mouse wheel to zoom.",L"Перетаскивай, чтобы перемещать обзор фрактала; колесо — масштаб."));
