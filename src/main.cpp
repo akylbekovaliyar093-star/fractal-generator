@@ -14,11 +14,13 @@
 #include <cwctype>
 #include <array>
 #include <functional>
+#include <fstream>
+#include <commdlg.h>
 
 namespace {
-enum { ID_BACK=2001, ID_LANGUAGE=2002, ID_ITERATIONS=2003, ID_GENERATE=2004, ID_SEARCH=2005, ID_ZOOM_TIMER=3001 };
+enum { ID_BACK=2001, ID_LANGUAGE=2002, ID_ITERATIONS=2003, ID_GENERATE=2004, ID_SEARCH=2005, ID_EXPORT=2006, ID_ZOOM_TIMER=3001 };
 constexpr UINT WM_RENDER_DONE=WM_APP+41;
-HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_status{},g_search{};
+HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_status{},g_search{},g_export{};
 bool g_russian=true,g_detail=false;
 int g_selected=0,g_scroll=0,g_maxIterations=350;
 double g_cx=-0.5,g_cy=0,g_scale=3.2;
@@ -172,6 +174,28 @@ bool renderSpecial2D(std::vector<DWORD>& pixels,int w,int h,int id,double cx,dou
  return false;
 }
 
+
+bool export3DModel(HWND owner,int id){
+ wchar_t path[MAX_PATH]=L"Fractal Model.obj";OPENFILENAMEW ofn{};ofn.lStructSize=sizeof(ofn);ofn.hwndOwner=owner;ofn.lpstrFilter=L"Wavefront OBJ (*.obj)\0*.obj\0All files (*.*)\0*.*\0";ofn.lpstrFile=path;ofn.nMaxFile=MAX_PATH;ofn.lpstrDefExt=L"obj";ofn.Flags=OFN_OVERWRITEPROMPT|OFN_PATHMUSTEXIST;
+ if(!GetSaveFileNameW(&ofn))return false;
+ const int n=56;const double bound=1.6,step=(2.0*bound)/n,threshold=step*0.48;std::vector<unsigned char> inside((size_t)n*n*n);
+ auto at=[&](int x,int y,int z)->size_t{return ((size_t)z*n+y)*n+x;};
+ for(int z=0;z<n;z++)for(int y=0;y<n;y++)for(int x=0;x<n;x++){V3 p{-bound+(x+0.5)*step,-bound+(y+0.5)*step,-bound+(z+0.5)*step};inside[at(x,y,z)]=fractalDistance(p,id)<threshold?1:0;}
+ std::wofstream out(path);if(!out)return false;out<<L"# Fractal Generator+ 0.2.5 generated mesh\n";
+ unsigned long long vertex=1;
+ auto face=[&](std::array<V3,4> q){for(auto p:q)out<<L"v "<<p.x<<L" "<<p.y<<L" "<<p.z<<L"\n";out<<L"f "<<vertex<<L" "<<vertex+1<<L" "<<vertex+2<<L" "<<vertex+3<<L"\n";vertex+=4;};
+ for(int z=0;z<n;z++)for(int y=0;y<n;y++)for(int x=0;x<n;x++){if(!inside[at(x,y,z)])continue;double x0=-bound+x*step,x1=x0+step,y0=-bound+y*step,y1=y0+step,z0=-bound+z*step,z1=z0+step;
+  auto empty=[&](int a,int b,int c){return a<0||b<0||c<0||a>=n||b>=n||c>=n||!inside[at(a,b,c)];};
+  if(empty(x-1,y,z))face({V3{x0,y0,z0},V3{x0,y0,z1},V3{x0,y1,z1},V3{x0,y1,z0}});
+  if(empty(x+1,y,z))face({V3{x1,y0,z0},V3{x1,y1,z0},V3{x1,y1,z1},V3{x1,y0,z1}});
+  if(empty(x,y-1,z))face({V3{x0,y0,z0},V3{x1,y0,z0},V3{x1,y0,z1},V3{x0,y0,z1}});
+  if(empty(x,y+1,z))face({V3{x0,y1,z0},V3{x0,y1,z1},V3{x1,y1,z1},V3{x1,y1,z0}});
+  if(empty(x,y,z-1))face({V3{x0,y0,z0},V3{x0,y1,z0},V3{x1,y1,z0},V3{x1,y0,z0}});
+  if(empty(x,y,z+1))face({V3{x0,y0,z1},V3{x1,y0,z1},V3{x1,y1,z1},V3{x0,y1,z1}});
+ }
+ return out.good();
+}
+
 void makeFractal(HWND hwnd){
  if(g_renderCancel)g_renderCancel->store(true,std::memory_order_relaxed);
  auto cancel=std::make_shared<std::atomic<bool>>(false);g_renderCancel=cancel;
@@ -211,7 +235,7 @@ void zoomAt(HWND w,double factor,int mouseX,int mouseY){
  makeFractal(w);InvalidateRect(w,nullptr,FALSE);
 }
 void showDetail(HWND w,bool detail){
- g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_search,detail?SW_HIDE:SW_SHOW);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);
+ g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_search,detail?SW_HIDE:SW_SHOW);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);ShowWindow(g_export,detail&&g_selected>=93&&g_selected<=100?SW_SHOW:SW_HIDE);
  InvalidateRect(w,nullptr,TRUE);
 }
 std::wstring shownName(int i){return g_russian&&i>=0&&i<(int)g_namesRu.size()?g_namesRu[i]:g_names[i];}
@@ -230,6 +254,7 @@ void applyLanguage(){
  SetWindowTextW(g_iterationLabel,tr(L"Iterations",L"Количество итераций").c_str());
  SetWindowTextW(g_generate,tr(L"Generate",L"Сгенерировать").c_str());
  SetWindowTextW(g_status,tr(L"Ready",L"Готово").c_str());
+ SetWindowTextW(g_export,tr(L"Export 3D model (OBJ)",L"Экспорт 3D-модели (OBJ)").c_str());
  if(g_search)SendMessageW(g_search,EM_SETCUEBANNER,TRUE,(LPARAM)tr(L"Search fractals...",L"Поиск фрактала...").c_str());
 }
 void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
@@ -269,11 +294,13 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   g_iterations=CreateWindowW(L"EDIT",L"350",WS_CHILD|WS_BORDER|ES_NUMBER,720,145,220,36,w,(HMENU)ID_ITERATIONS,nullptr,nullptr);
   g_generate=CreateWindowW(L"BUTTON",L"Сгенерировать",WS_CHILD,900,440,260,60,w,(HMENU)ID_GENERATE,nullptr,nullptr);
   g_status=CreateWindowW(L"STATIC",L"Готово",WS_CHILD,720,510,400,30,w,nullptr,nullptr,nullptr);
+  g_export=CreateWindowW(L"BUTTON",L"Export 3D model (OBJ)",WS_CHILD|BS_PUSHBUTTON,720,210,260,42,w,(HMENU)ID_EXPORT,nullptr,nullptr);
   HDC dc=GetDC(w);g_fractalDC=CreateCompatibleDC(dc);g_fractalBitmap=CreateCompatibleBitmap(dc,g_fw,g_fh);SelectObject(g_fractalDC,g_fractalBitmap);ReleaseDC(w,dc);
   for(HWND c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))SendMessageW(c,WM_SETFONT,(WPARAM)f,TRUE);
   makeFractal(w);applyLanguage();showDetail(w,false);return 0;}
  case WM_COMMAND:
   if(LOWORD(wp)==ID_BACK){showDetail(w,false);return 0;}
+  if(LOWORD(wp)==ID_EXPORT){if(g_selected>=93&&g_selected<=100){bool ok=export3DModel(w,g_selected);SetWindowTextW(g_status,ok?tr(L"OBJ model exported.",L"3D-модель OBJ сохранена.").c_str():tr(L"Export cancelled or failed.",L"Экспорт отменён или не удался.").c_str());}return 0;}
   if(LOWORD(wp)==ID_SEARCH&&HIWORD(wp)==EN_CHANGE){rebuildVisible();InvalidateRect(w,nullptr,TRUE);return 0;}
   if(LOWORD(wp)==ID_LANGUAGE&&HIWORD(wp)==CBN_SELCHANGE){g_russian=SendMessageW(g_language,CB_GETCURSEL,0,0)==0;applyLanguage();InvalidateRect(w,nullptr,TRUE);return 0;}
   if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);g_maxIterations=std::clamp(_wtoi(b),50,5000);makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
