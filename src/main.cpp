@@ -21,6 +21,7 @@ double g_cx=-0.5,g_cy=0,g_scale=3.2;
 double g_zoomStart=3.2,g_zoomTarget=3.2,g_zoomVisual=3.2;ULONGLONG g_zoomStarted=0;bool g_zoomAnimating=false;
 std::vector<std::wstring> g_names;
 std::vector<std::wstring> g_namesRu;
+std::vector<std::vector<DWORD>> g_thumbCache(101);
 HDC g_fractalDC{}; HBITMAP g_fractalBitmap{}; int g_fw=620,g_fh=375;
 std::vector<DWORD> g_pixels;
 struct RenderResult { unsigned long long generation; std::vector<DWORD> pixels; };
@@ -105,16 +106,24 @@ void applyLanguage(){
  SetWindowTextW(g_status,tr(L"Ready",L"Готово").c_str());
 }
 void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
- const int tw=120,th=75;std::vector<DWORD> pix((size_t)tw*th);
- double cx=(idx%5-2)*.12,cy=((idx/5)%5-2)*.10;int power=2+(idx%5);
- for(int py=0;py<th;py++)for(int px=0;px<tw;px++){
-  double zx=0,zy=0,xx=(px/(double)tw-.5)*3.2+cx,yy=(py/(double)th-.5)*2.0+cy;
-  bool julia=(idx%3==1);if(julia){zx=xx;zy=yy;xx=-.72+(idx%7)*.035;yy=.19-(idx%5)*.04;}
-  int it=0;for(;it<70;it++){double ax=zx,ay=zy;if(idx%4==2){ax=abs(ax);ay=abs(ay);}if(idx%4==3)ay=-ay;double rr=sqrt(ax*ax+ay*ay);double a=atan2(ay,ax);double nr=pow(rr,power);zx=nr*cos(power*a)+xx;zy=nr*sin(power*a)+yy;if(zx*zx+zy*zy>64)break;}
-  double t=it/70.0;pix[(size_t)py*tw+px]=RGB((BYTE)(10+230*t),(BYTE)(25+150*(1-t)),(BYTE)(70+180*(1-t)));
+ const int tw=80,th=50;auto& pix=g_thumbCache[idx];
+ if(pix.empty()){
+  pix.resize((size_t)tw*th);double cx=(idx%9-4)*.055,cy=((idx/9)%7-3)*.045;
+  bool julia=(idx%3==1);double jc=-.72+(idx%11)*.035,jd=.19-(idx%7)*.04;
+  for(int py=0;py<th;py++)for(int px=0;px<tw;px++){
+   double zx=julia?(px/(double)tw-.5)*3.1:0,zy=julia?(py/(double)th-.5)*2.0:0;
+   double cr=julia?jc:(px/(double)tw-.5)*3.1+cx,ci=julia?jd:(py/(double)th-.5)*2.0+cy;
+   int it=0;for(;it<48;it++){
+    double ax=zx,ay=zy;if(idx%4==2){ax=abs(ax);ay=abs(ay);}if(idx%4==3)ay=-ay;
+    double nx=ax*ax-ay*ay+cr,ny=2*ax*ay+ci;zx=nx;zy=ny;
+    if(zx*zx+zy*zy>64)break;
+   }
+   double t=it/48.0;pix[(size_t)py*tw+px]=RGB((BYTE)(8+235*t),(BYTE)(18+160*(1-t)),(BYTE)(55+195*(1-t)));
+  }
  }
  BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=tw;bi.bmiHeader.biHeight=-th;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
- RECT r{x,y,x+w,y+h};HBRUSH bg=CreateSolidBrush(RGB(7,9,18));FillRect(dc,&r,bg);DeleteObject(bg);SetStretchBltMode(dc,HALFTONE);StretchDIBits(dc,x,y,w,h,0,0,tw,th,pix.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
+ RECT r{x,y,x+w,y+h};HBRUSH bg=CreateSolidBrush(RGB(7,9,18));FillRect(dc,&r,bg);DeleteObject(bg);
+ SetStretchBltMode(dc,HALFTONE);StretchDIBits(dc,x,y,w,h,0,0,tw,th,pix.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
  HBRUSH frame=CreateSolidBrush(RGB(20,30,48));FrameRect(dc,&r,frame);DeleteObject(frame);
 }
 LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
