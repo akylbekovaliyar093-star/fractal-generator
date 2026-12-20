@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(FractalGeneratorPlus VERSION 0.2.5 LANGUAGES CXX)
+project(FractalGeneratorPlus VERSION 0.2.6 LANGUAGES CXX)
 if(NOT WIN32)
   message(FATAL_ERROR "Fractal Generator+ currently targets Windows.")
 endif()
