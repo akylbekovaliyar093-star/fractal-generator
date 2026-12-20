@@ -20,6 +20,7 @@ int g_selected=0,g_scroll=0,g_maxIterations=350;
 double g_cx=-0.5,g_cy=0,g_scale=3.2;
 double g_zoomStart=3.2,g_zoomTarget=3.2,g_zoomVisual=3.2;ULONGLONG g_zoomStarted=0;bool g_zoomAnimating=false;
 std::vector<std::wstring> g_names;
+std::vector<std::wstring> g_namesRu;
 HDC g_fractalDC{}; HBITMAP g_fractalBitmap{}; int g_fw=620,g_fh=375;
 std::vector<DWORD> g_pixels;
 struct RenderResult { unsigned long long generation; std::vector<DWORD> pixels; };
@@ -39,6 +40,8 @@ void initNames(){
  L"Cantor Set",L"Vicsek",L"Hilbert Curve",L"Peano Curve",L"Levy C Curve",L"Dragon Curve",L"T-Square",L"Apollonian Gasket",L"Barnsley Fern",L"Fractal Flame",
  L"IFS Fractal",L"Random Tree",L"Quaternion Julia",L"3D Mandelbulb",L"3D Mandelbox",L"3D Menger Sponge",L"3D Sierpinski",L"3D Apollonian",L"3D Quaternion Julia",L"3D Hybrid",L"3D Quaternion Slice"};
  for(auto n:a)g_names.emplace_back(n);
+ const wchar_t* ru[]={L"Множество Мандельброта",L"Множество Жюлиа",L"Горящий корабль",L"Трикорн",L"Кельтский фрактал",L"Бизон",L"Перпендикулярный фрактал",L"Жюлиа горящего корабля",L"Нова",L"Феникс",L"Мультифрактал 3",L"Мультифрактал 4",L"Мультифрактал 5",L"Мультифрактал 6",L"Мультифрактал 7",L"Мультифрактал 8",L"Жюлиа 2",L"Жюлиа 3",L"Жюлиа 4",L"Жюлиа 5",L"Жюлиа 6",L"Жюлиа 7",L"Жюлиа 8",L"Жюлиа 9",L"Трикорн Жюлиа",L"Кельтский Жюлиа",L"Бизон Жюлиа",L"Перпендикулярный Жюлиа",L"Корабль 2",L"Корабль 3",L"Корабль 4",L"Корабль 5",L"Горящий корабль 6",L"Горящий корабль 7",L"Горящий корабль 8",L"Горящий корабль 9",L"Мультифрактал 9",L"Мультифрактал 10",L"Мультифрактал 11",L"Мультифрактал 12",L"Мультифрактал 13",L"Мультифрактал 14",L"Мультифрактал 15",L"Мультифрактал 16",L"Жюлиа 10",L"Жюлиа 11",L"Жюлиа 12",L"Жюлиа 13",L"Жюлиа 14",L"Жюлиа 15",L"Жюлиа 16",L"Жюлиа 17",L"Орбитальная ловушка",L"Паук",L"Человек войны",L"Сердце",L"Кролик Дуади",L"Диск Зигеля",L"Сан-Марко",L"Самолёт",L"Долина слонов",L"Тройная спираль",L"Окружность",L"Четыре угла",L"Звезда",L"Крест",L"Спираль",L"Дракон",L"Перо",L"Молния",L"Галактика",L"Коралл",L"Снежинка",L"Папоротник",L"Дерево",L"Треугольник Серпинского",L"Ковёр Серпинского",L"Губка Менгера",L"Кривая Коха",L"Снежинка Коха",L"Множество Кантора",L"Фрактал Виксека",L"Кривая Гильберта",L"Кривая Пеано",L"Кривая Леви",L"Кривая дракона",L"Т-квадрат",L"Круговая упаковка Аполлония",L"Папоротник Барнсли",L"Фрактальное пламя",L"Фрактал IFS",L"Случайное дерево",L"Кватернион Жюлиа",L"Луковица Мандельброта 3D",L"Коробка Мандельбокса 3D",L"Губка Менгера 3D",L"Треугольник Серпинского 3D",L"Упаковка Аполлония 3D",L"Кватернион Жюлиа 3D",L"Гибридный фрактал 3D",L"Сечение кватерниона 3D"};
+ for(auto n:ru)g_namesRu.emplace_back(n);
 }
 DWORD palette(int i,int maxIterations){if(i>=maxIterations)return RGB(5,7,17);double t=(double)i/maxIterations;return RGB((int)(9*(1-t)*t*t*t*255),(int)(15*(1-t)*(1-t)*t*t*255),(int)(8.5*(1-t)*(1-t)*(1-t)*t*255));}
 int fractalIter(double x,double y,int selected,int maxIterations,const std::atomic<bool>& cancel){
@@ -73,7 +76,7 @@ void startZoom(HWND w,double factor){
   double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
   g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
   g_zoomStart=g_zoomVisual;
- }else g_zoomStart=g_scale;
+ }else {g_zoomStart=g_scale;g_zoomTarget=g_scale;}
  g_zoomTarget=std::clamp(g_zoomTarget*factor,1e-12,1e12);
  g_zoomStarted=now;g_zoomAnimating=true;SetTimer(w,ID_ZOOM_TIMER,16,nullptr);
 }
@@ -94,6 +97,7 @@ void showDetail(HWND w,bool detail){
  g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);
  InvalidateRect(w,nullptr,TRUE);
 }
+std::wstring shownName(int i){return g_russian&&i>=0&&i<(int)g_namesRu.size()?g_namesRu[i]:g_names[i];}
 void applyLanguage(){
  SetWindowTextW(g_back,tr(L"Back to gallery",L"Назад в галерею").c_str());
  SetWindowTextW(g_iterationLabel,tr(L"Iterations",L"Количество итераций").c_str());
@@ -101,12 +105,17 @@ void applyLanguage(){
  SetWindowTextW(g_status,tr(L"Ready",L"Готово").c_str());
 }
 void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
- HBRUSH bg=CreateSolidBrush(RGB(7,9,18));RECT r{x,y,x+w,y+h};FillRect(dc,&r,bg);DeleteObject(bg);
- HPEN pen=CreatePen(PS_SOLID,1,RGB(35,55,80));HGDIOBJ old=SelectObject(dc,pen);
- HBRUSH blue=CreateSolidBrush(RGB(20+(idx*17)%45,105+(idx*13)%100,220));HGDIOBJ ob=SelectObject(dc,blue);
- if(idx==77||idx>=93){for(int yy=0;yy<3;yy++)for(int xx=0;xx<3;xx++)if((xx==1&&yy==1)||((idx+xx+yy)%4==0))Rectangle(dc,x+w/2-42+xx*28,y+h/2-42+yy*28,x+w/2-16+xx*28,y+h/2-16+yy*28);}
- else {Ellipse(dc,x+w/2-48,y+h/2-35,x+w/2+48,y+h/2+35);Ellipse(dc,x+w/2-78,y+h/2-12,x+w/2-38,y+h/2+12);for(int k=0;k<8;k++){int px=x+w/2+(int)(58*cos(k*3.14159/4)),py=y+h/2+(int)(43*sin(k*3.14159/4));Ellipse(dc,px-7,py-7,px+7,py+7);}}
- SelectObject(dc,ob);DeleteObject(blue);SelectObject(dc,old);DeleteObject(pen);
+ const int tw=120,th=75;std::vector<DWORD> pix((size_t)tw*th);
+ double cx=(idx%5-2)*.12,cy=((idx/5)%5-2)*.10;int power=2+(idx%5);
+ for(int py=0;py<th;py++)for(int px=0;px<tw;px++){
+  double zx=0,zy=0,xx=(px/(double)tw-.5)*3.2+cx,yy=(py/(double)th-.5)*2.0+cy;
+  bool julia=(idx%3==1);if(julia){zx=xx;zy=yy;xx=-.72+(idx%7)*.035;yy=.19-(idx%5)*.04;}
+  int it=0;for(;it<70;it++){double ax=zx,ay=zy;if(idx%4==2){ax=abs(ax);ay=abs(ay);}if(idx%4==3)ay=-ay;double rr=sqrt(ax*ax+ay*ay);double a=atan2(ay,ax);double nr=pow(rr,power);zx=nr*cos(power*a)+xx;zy=nr*sin(power*a)+yy;if(zx*zx+zy*zy>64)break;}
+  double t=it/70.0;pix[(size_t)py*tw+px]=RGB((BYTE)(10+230*t),(BYTE)(25+150*(1-t)),(BYTE)(70+180*(1-t)));
+ }
+ BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=tw;bi.bmiHeader.biHeight=-th;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
+ RECT r{x,y,x+w,y+h};HBRUSH bg=CreateSolidBrush(RGB(7,9,18));FillRect(dc,&r,bg);DeleteObject(bg);SetStretchBltMode(dc,HALFTONE);StretchDIBits(dc,x,y,w,h,0,0,tw,th,pix.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
+ HBRUSH frame=CreateSolidBrush(RGB(20,30,48));FrameRect(dc,&r,frame);DeleteObject(frame);
 }
 LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
  switch(m){
@@ -128,7 +137,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);g_maxIterations=std::clamp(_wtoi(b),50,5000);makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
   return 0;
  case WM_LBUTTONDOWN:
-  if(!g_detail){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;if(x>=24&&col>=0&&col<4&&row>=0){int idx=row*4+col;if(idx<(int)g_names.size()){g_selected=idx;g_cx=-.5;g_cy=0;g_scale=3.2;makeFractal(w);showDetail(w,true);}}}return 0;
+  if(!g_detail){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;if(x>=24&&col>=0&&col<4&&row>=0){int idx=row*4+col;if(idx<(int)g_names.size()){g_selected=idx;g_cx=-.5;g_cy=0;g_scale=3.2;g_zoomStart=g_zoomTarget=g_zoomVisual=g_scale;g_zoomAnimating=false;KillTimer(w,ID_ZOOM_TIMER);makeFractal(w);showDetail(w,true);}}}return 0;
  case WM_MOUSEWHEEL:
   if(!g_detail){g_scroll-=GET_WHEEL_DELTA_WPARAM(wp)/120*70;g_scroll=std::clamp(g_scroll,0,((int)g_names.size()+3)/4*220-500);InvalidateRect(w,nullptr,TRUE);}
   else {startZoom(w,GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25);InvalidateRect(w,nullptr,FALSE);}return 0;
@@ -145,14 +154,14 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(!g_detail){
    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(20,20,20));
    for(int i=0;i<(int)g_names.size();i++){int col=i%4,row=i/4;int x=24+col*270,y=80+row*220-g_scroll;if(y<-190||y>rc.bottom)continue;
-    drawThumb(dc,x,y,240,150,i);RECT t{x,y+158,x+245,y+184};DrawTextW(dc,g_names[i].c_str(),-1,&t,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
+    drawThumb(dc,x,y,240,150,i);RECT t{x,y+158,x+245,y+184};DrawTextW(dc,shownName(i).c_str(),-1,&t,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);
     std::wstring sub=(i==0?tr(L"An infinite set with a complex boundary",L"Бесконечное множество со сложной границей"):i==77?tr(L"A 3D fractal made from repeating cubes",L"3D-фрактал из повторяющихся кубов"):tr(L"Explore this fractal",L"Открыть этот фрактал"));
     RECT s{x,y+184,x+245,y+204};SetTextColor(dc,RGB(95,95,95));DrawTextW(dc,sub.c_str(),-1,&s,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);SetTextColor(dc,RGB(20,20,20));
    }
   }else{
    if(g_zoomAnimating)paintZoomPreview(dc);else BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(15,15,15));HFONT big=CreateFontW(28,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ old=SelectObject(dc,big);
-   RECT title{24,480,650,530};DrawTextW(dc,g_names[g_selected].c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
+   RECT title{24,480,650,530};DrawTextW(dc,shownName(g_selected).c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
    std::wstring note=(g_selected>=93?tr(L"3D preview mode: volumetric renderer is planned.",L"Режим 3D: объёмный рендерер будет добавлен позже."):tr(L"Scroll the mouse wheel over the preview to zoom.",L"Колесо мыши над изображением изменяет масштаб."));
    RECT nr{24,535,680,570};DrawTextW(dc,note.c_str(),-1,&nr,DT_LEFT|DT_WORDBREAK);
   }
