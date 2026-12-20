@@ -65,11 +65,23 @@ void makeFractal(HWND hwnd){
   for(int y=0;y<height;y++){if(cancel->load(std::memory_order_relaxed)){delete result;return;}
    for(int x=0;x<width;x++){
     int it=maxIterations;
-    if(selected==75||selected==76){
+    if(selected==75){
+     const int row=std::min(1023,(int)((double)y/(height-1)*1023.0));
+     const double nx=(double)x/(width-1);
+     const double halfWidth=0.5*(double)row/1023.0;
+     const double left=0.5-halfWidth;
+     bool inside=false;
+     if(row==0) inside=std::abs(nx-0.5)<0.5/(double)width;
+     else if(nx>=left&&nx<=0.5+halfWidth){
+      int col=std::clamp((int)std::lround((nx-left)/(2.0*halfWidth)*row),0,row);
+      inside=((col&(row-col))==0);
+     }
+     result->pixels[(size_t)y*width+x]=inside?RGB(75,190,255):RGB(5,8,18);
+     continue;
+    }else if(selected==76){
      int ix=(int)((double)x/width*729.0),iy=(int)((double)y/height*729.0);
-     bool inside=true;
-     if(selected==75)inside=((ix&iy)==0);
-     else {int ax=ix,ay=iy;while(ax||ay){if(ax%3==1&&ay%3==1){inside=false;break;}ax/=3;ay/=3;}}
+     bool inside=true;int ax=ix,ay=iy;
+     while(ax||ay){if(ax%3==1&&ay%3==1){inside=false;break;}ax/=3;ay/=3;}
      it=inside?maxIterations:0;
     }else{
      double re=cx+((double)x/width-.5)*scale*aspect,im=cy+((double)y/height-.5)*scale;
@@ -211,6 +223,6 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE h,HINSTANCE,PWSTR,int show){
  WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=h;wc.lpszClassName=L"FractalGeneratorPlus";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
- HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.1.4",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
+ HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.1.5",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
  ShowWindow(w,show);UpdateWindow(w);MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
