@@ -15,6 +15,8 @@
 #include <array>
 #include <functional>
 #include <fstream>
+#include <filesystem>
+#include <utility>
 #include <commdlg.h>
 
 namespace {
@@ -194,9 +196,9 @@ bool export3DModel(HWND owner,int id){
  const int n=56;const double bound=1.6,step=(2.0*bound)/n,threshold=step*0.48;std::vector<unsigned char> inside((size_t)n*n*n);
  auto at=[&](int x,int y,int z)->size_t{return ((size_t)z*n+y)*n+x;};
  for(int z=0;z<n;z++)for(int y=0;y<n;y++)for(int x=0;x<n;x++){V3 p{-bound+(x+0.5)*step,-bound+(y+0.5)*step,-bound+(z+0.5)*step};inside[at(x,y,z)]=fractalDistance(p,id)<threshold?1:0;}
- std::wofstream out(path);if(!out)return false;out<<L"# Fractal Generator+ 0.2.5 generated mesh\n";
+ std::ofstream out{std::filesystem::path(path)};if(!out)return false;out<<"# Fractal Generator+ 0.2.5 generated mesh\n";
  unsigned long long vertex=1;
- auto face=[&](std::array<V3,4> q){for(auto p:q)out<<L"v "<<p.x<<L" "<<p.y<<L" "<<p.z<<L"\n";out<<L"f "<<vertex<<L" "<<vertex+1<<L" "<<vertex+2<<L" "<<vertex+3<<L"\n";vertex+=4;};
+ auto face=[&](std::array<V3,4> q){for(auto p:q)out<<"v "<<p.x<<" "<<p.y<<" "<<p.z<<"\n";out<<"f "<<vertex<<" "<<vertex+1<<" "<<vertex+2<<" "<<vertex+3<<"\n";vertex+=4;};
  for(int z=0;z<n;z++)for(int y=0;y<n;y++)for(int x=0;x<n;x++){if(!inside[at(x,y,z)])continue;double x0=-bound+x*step,x1=x0+step,y0=-bound+y*step,y1=y0+step,z0=-bound+z*step,z1=z0+step;
   auto empty=[&](int a,int b,int c){return a<0||b<0||c<0||a>=n||b>=n||c>=n||!inside[at(a,b,c)];};
   if(empty(x-1,y,z))face({V3{x0,y0,z0},V3{x0,y0,z1},V3{x0,y1,z1},V3{x0,y1,z0}});
