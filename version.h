@@ -1,2 +1,2 @@
 #pragma once
-#define FRACTAL_GENERATOR_VERSION L"0.1.3"
+#define FRACTAL_GENERATOR_VERSION L"0.1.4"
