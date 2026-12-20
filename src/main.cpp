@@ -20,7 +20,7 @@ HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_stat
 bool g_russian=true,g_detail=false;
 int g_selected=0,g_scroll=0,g_maxIterations=350;
 double g_cx=-0.5,g_cy=0,g_scale=3.2;
-double g_zoomStart=3.2,g_zoomTarget=3.2,g_zoomVisual=3.2,g_renderedScale=3.2;ULONGLONG g_zoomStarted=0;bool g_zoomAnimating=false,g_zoomRenderPending=false;
+bool g_panActive=false;int g_panLastX=0,g_panLastY=0,g_panDx=0,g_panDy=0;
 std::vector<std::wstring> g_names;
 std::vector<std::wstring> g_namesRu;
 std::vector<int> g_visible;
@@ -140,28 +140,13 @@ void presentFractal(const RenderResult* result){
  BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=g_fw;bi.bmiHeader.biHeight=-g_fh;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
  StretchDIBits(g_fractalDC,0,0,g_fw,g_fh,0,0,g_fw,g_fh,g_pixels.data(),&bi,DIB_RGB_COLORS,SRCCOPY);
 }
-void startZoom(HWND w,double factor){
- ULONGLONG now=GetTickCount64();
- if(g_zoomAnimating){
-  double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
-  g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
-  g_zoomStart=g_zoomVisual;
- }else {g_zoomStart=g_zoomVisual;g_zoomTarget=g_zoomVisual;g_zoomAnimating=true;}
- g_zoomTarget=std::clamp(g_zoomTarget*factor,1e-12,1e12);
- g_zoomStarted=now;g_zoomAnimating=true;g_zoomRenderPending=false;SetTimer(w,ID_ZOOM_TIMER,16,nullptr);
-}
-void paintZoomPreview(HDC dc){
- HBRUSH black=CreateSolidBrush(RGB(0,0,0));RECT r{24,90,24+g_fw,90+g_fh};FillRect(dc,&r,black);DeleteObject(black);
- if(!g_fractalDC)return;
- double ratio=g_zoomVisual/g_renderedScale;SetStretchBltMode(dc,HALFTONE);
- if(ratio<1.0){
-  int sw=std::max(1,(int)(g_fw*ratio)),sh=std::max(1,(int)(g_fh*ratio));
-  int sx=(g_fw-sw)/2,sy=(g_fh-sh)/2;
-  StretchBlt(dc,24,90,g_fw,g_fh,g_fractalDC,sx,sy,sw,sh,SRCCOPY);
- }else{
-  int dw=std::max(1,(int)(g_fw/ratio)),dh=std::max(1,(int)(g_fh/ratio));
-  StretchBlt(dc,24+(g_fw-dw)/2,90+(g_fh-dh)/2,dw,dh,g_fractalDC,0,0,g_fw,g_fh,SRCCOPY);
- }
+void zoomAt(HWND w,double factor,int mouseX,int mouseY){
+ const double oldScale=g_scale,newScale=std::clamp(oldScale*factor,1e-12,1e12);
+ const double aspect=(double)g_fw/g_fh;
+ const double px=std::clamp((double)(mouseX-24)/g_fw,0.0,1.0),py=std::clamp((double)(mouseY-90)/g_fh,0.0,1.0);
+ const double anchorX=g_cx+(px-.5)*oldScale*aspect,anchorY=g_cy+(py-.5)*oldScale;
+ g_scale=newScale;g_cx=anchorX-(px-.5)*newScale*aspect;g_cy=anchorY-(py-.5)*newScale;
+ makeFractal(w);InvalidateRect(w,nullptr,FALSE);
 }
 void showDetail(HWND w,bool detail){
  g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_search,detail?SW_HIDE:SW_SHOW);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);
@@ -232,18 +217,24 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);g_maxIterations=std::clamp(_wtoi(b),50,5000);makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
   return 0;
  case WM_LBUTTONDOWN:
-  if(!g_detail){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;if(x>=24&&col>=0&&col<4&&row>=0){int pos=row*4+col;if(pos<(int)g_visible.size()){int idx=g_visible[pos];g_selected=idx;g_cx=-.5;g_cy=0;g_scale=3.2;g_zoomStart=g_zoomTarget=g_zoomVisual=g_scale;g_renderedScale=g_scale;g_zoomAnimating=false;g_zoomRenderPending=false;KillTimer(w,ID_ZOOM_TIMER);makeFractal(w);showDetail(w,true);}}}return 0;
+  if(g_detail){
+   int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);
+   if(x>=24&&x<24+g_fw&&y>=90&&y<90+g_fh){g_panActive=true;g_panLastX=x;g_panLastY=y;g_panDx=g_panDy=0;SetCapture(w);}
+  }else{
+   int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp)+g_scroll;int col=(x-24)/270,row=(y-80)/220;
+   if(x>=24&&col>=0&&col<4&&row>=0){int pos=row*4+col;if(pos<(int)g_visible.size()){
+    g_selected=g_visible[pos];g_cx=-.5;g_cy=0;g_scale=3.2;g_panActive=false;g_panDx=g_panDy=0;makeFractal(w);showDetail(w,true);
+   }}
+  }return 0;
+ case WM_MOUSEMOVE:
+  if(g_detail&&g_panActive){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);g_panDx+=x-g_panLastX;g_panDy+=y-g_panLastY;g_panLastX=x;g_panLastY=y;InvalidateRect(w,nullptr,FALSE);}return 0;
+ case WM_LBUTTONUP:
+  if(g_detail&&g_panActive){ReleaseCapture();g_cx-=(double)g_panDx/g_fw*g_scale*((double)g_fw/g_fh);g_cy-=(double)g_panDy/g_fh*g_scale;g_panActive=false;g_panDx=g_panDy=0;makeFractal(w);InvalidateRect(w,nullptr,FALSE);}return 0;
  case WM_MOUSEWHEEL:
   if(!g_detail){g_scroll-=GET_WHEEL_DELTA_WPARAM(wp)/120*70;g_scroll=std::clamp(g_scroll,0,std::max(0,((int)g_visible.size()+3)/4*220-500));InvalidateRect(w,nullptr,TRUE);}
-  else {startZoom(w,GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25);InvalidateRect(w,nullptr,FALSE);}return 0;
- case WM_RENDER_DONE:{auto result=(RenderResult*)lp;if(result){if(result->generation==g_renderGeneration.load()){presentFractal(result);g_renderedScale=g_scale;g_zoomRenderPending=false;g_zoomAnimating=false;InvalidateRect(w,nullptr,FALSE);}delete result;}return 0;}
- case WM_TIMER:
-  if(wp==ID_ZOOM_TIMER&&g_zoomAnimating){
-   ULONGLONG now=GetTickCount64();double t=std::min(1.0,(now-g_zoomStarted)/180.0);double e=t*t*(3.0-2.0*t);
-   g_zoomVisual=g_zoomStart*pow(g_zoomTarget/g_zoomStart,e);
-   if(t>=1.0){KillTimer(w,ID_ZOOM_TIMER);g_scale=g_zoomTarget;g_zoomVisual=g_scale;g_zoomRenderPending=true;makeFractal(w);}
-   InvalidateRect(w,nullptr,FALSE);return 0;
-  }return 0;
+  else if(!g_panActive){POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(w,&p);zoomAt(w,GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25,p.x,p.y);}return 0;
+ case WM_RENDER_DONE:{auto result=(RenderResult*)lp;if(result){if(result->generation==g_renderGeneration.load()){presentFractal(result);InvalidateRect(w,nullptr,FALSE);}delete result;}return 0;}
+ case WM_TIMER:return 0;
  case WM_PAINT:{
   PAINTSTRUCT ps;HDC dc=BeginPaint(w,&ps);RECT rc;GetClientRect(w,&rc);
   if(!g_detail){
@@ -254,7 +245,8 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
     RECT s{x,y+184,x+245,y+204};SetTextColor(dc,RGB(95,95,95));DrawTextW(dc,sub.c_str(),-1,&s,DT_LEFT|DT_SINGLELINE|DT_END_ELLIPSIS);SetTextColor(dc,RGB(20,20,20));
    }
   }else{
-   if(g_zoomAnimating||g_zoomRenderPending)paintZoomPreview(dc);else BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
+   HBRUSH bg=CreateSolidBrush(RGB(5,8,18));RECT imageRect{24,90,24+g_fw,90+g_fh};FillRect(dc,&imageRect,bg);DeleteObject(bg);
+   if(g_fractalDC){if(g_panActive)BitBlt(dc,24+g_panDx,90+g_panDy,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);else BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);}
    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(15,15,15));HFONT big=CreateFontW(28,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ old=SelectObject(dc,big);
    RECT title{24,480,650,530};DrawTextW(dc,shownName(g_selected).c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
    std::wstring note=(g_selected>=93?tr(L"3D preview mode: volumetric renderer is planned.",L"Режим 3D: объёмный рендерер будет добавлен позже."):tr(L"Scroll the mouse wheel over the preview to zoom.",L"Колесо мыши над изображением изменяет масштаб."));
@@ -268,6 +260,6 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE h,HINSTANCE,PWSTR,int show){
  WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=h;wc.lpszClassName=L"FractalGeneratorPlus";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
- HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.1.6",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
+ HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.1.7",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
  ShowWindow(w,show);UpdateWindow(w);MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
