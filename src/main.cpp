@@ -78,7 +78,7 @@ void render3D(std::vector<DWORD>& pixels,int w,int h,int id,double rotX,double r
  auto rotate=[&](V3 v){V3 a{v.x*cs-v.z*sn,v.y,v.x*sn+v.z*cs};return V3{a.x,a.y*cp-a.z*sp,a.y*sp+a.z*cp};};
  for(int y=0;y<h;y++){if(cancel.load(std::memory_order_relaxed))return;for(int x=0;x<w;x++){
   double sx=((x+0.5)/w*2-1)*aspect,sy=1-(y+0.5)/h*2;V3 ro=rotate({0,0,-cameraDist}),rd=norm3(rotate({sx*0.82,sy*0.82,1.0}));double t=0;bool hit=false;V3 p{};
-  for(int step=0;step<90;step++){p=ro+rd*t;double d=fractalDistance(p,id);if(std::abs(d)<0.0015){hit=true;break;}t+=std::max(0.001,std::abs(d)*0.72);if(t>cameraDist+5)break;}
+  for(int step=0;step<90;step++){p=ro+rd*t;double d=fractalDistance(p,id);if(std::abs(d)<0.0015){hit=true;break;}t+=std::max(0.001,d*0.72);if(t>cameraDist+5)break;}
   DWORD color=RGB(5,8,18);if(hit){double e=0.002;V3 n=norm3({fractalDistance(p+V3{e,0,0},id)-fractalDistance(p-V3{e,0,0},id),fractalDistance(p+V3{0,e,0},id)-fractalDistance(p-V3{0,e,0},id),fractalDistance(p+V3{0,0,e},id)-fractalDistance(p-V3{0,0,e},id)});color=shade3D(p,n,0);double fog=std::clamp(t/14.0,0.0,0.55);BYTE rr=GetRValue(color),gg=GetGValue(color),bb=GetBValue(color);color=RGB((BYTE)(rr*(1-fog)+5*fog),(BYTE)(gg*(1-fog)+8*fog),(BYTE)(bb*(1-fog)+18*fog));}
   pixels[(size_t)y*w+x]=color;
  }}
@@ -165,8 +165,20 @@ bool renderSpecial2D(std::vector<DWORD>& pixels,int w,int h,int id,double cx,dou
   for(int k=0;k<depth;k++){std::vector<std::pair<double,double>> next;next.reserve(pts.size()*4);for(size_t i=0;i+1<pts.size();i++){auto a=pts[i],b=pts[i+1];double dx=(b.first-a.first)/3,dy=(b.second-a.second)/3;next.push_back(a);double sign=(id==84?1.0:-1.0);double px=a.first+dx,py=a.second+dy;double qx=a.first+2*dx,qy=a.second+2*dy;double mx=(px+qx)/2-sign*(qy-py)*0.8660254,my=(py+qy)/2+sign*(qx-px)*0.8660254;next.push_back({px,py});next.push_back({mx,my});next.push_back({qx,qy});}next.push_back(pts.back());pts.swap(next);}
   if(id==79){auto base=pts;for(int side=0;side<3;side++){double ang=side*2.09439510239;for(size_t i=0;i+1<base.size();i++){auto rot=[&](auto p){return std::pair<double,double>{p.first*std::cos(ang)-p.second*std::sin(ang),p.first*std::sin(ang)+p.second*std::cos(ang)};};auto a=rot(base[i]),b=rot(base[i+1]);line(a.first,a.second,b.first,b.second,RGB(100,190,245));}}}else for(size_t i=0;i+1<pts.size();i++)line(pts[i].first,pts[i].second,pts[i+1].first,pts[i+1].second);return true;
  }
- if(id==82||id==83||id==85){
-  std::vector<std::pair<double,double>> pts{{-0.7,0.0},{0.7,0.0}};for(int k=0;k<14;k++){auto old=pts;for(int i=(int)old.size()-2;i>=0;i--){double ax=old[i].first,ay=old[i].second,bx=old[i+1].first,by=old[i+1].second;double mx=(ax+bx)/2,my=(ay+by)/2;double sign=((i+k)&1)?-1.0:1.0;pts.push_back({mx-sign*(by-ay)*0.5,my+sign*(bx-ax)*0.5});}}for(size_t i=0;i+1<pts.size();i++)line(pts[i].first,pts[i].second,pts[i+1].first,pts[i+1].second,RGB(120,185,255));return true;
+ if(id==82){
+  std::vector<std::pair<double,double>> pts;
+  std::function<void(int,double,double,double,double,double,double)> hilbert=[&](int level,double x,double y,double xi,double xj,double yi,double yj){if(level<=0){pts.push_back({x+(xi+yi)/2.0,y+(xj+yj)/2.0});return;}hilbert(level-1,x,y,yi/2,yj/2,xi/2,xj/2);hilbert(level-1,x+xi/2,y+xj/2,xi/2,xj/2,yi/2,yj/2);hilbert(level-1,x+xi/2+yi/2,y+xj/2+yj/2,xi/2,xj/2,yi/2,yj/2);hilbert(level-1,x+xi/2+yi,y+xj/2+yj, -yi/2,-yj/2,-xi/2,-xj/2);};
+  hilbert(5,-0.75,-0.75,1.5,0,0,1.5);for(size_t i=0;i+1<pts.size();i++)line(pts[i].first,pts[i].second,pts[i+1].first,pts[i+1].second,RGB(120,185,255));return true;
+ }
+ if(id==83){
+  std::function<void(int,double,double,double)> peano=[&](int depth,double x,double y,double size){if(cancel.load()||depth==0){dot(x,y,RGB(110,200,245));return;}double step=size/3;for(int row=0;row<3;row++){for(int col=0;col<3;col++){int actual=(row%2==0)?col:2-col;peano(depth-1,x+(actual-1)*step,y+(1-row)*step,step);}}};
+  peano(4,0,0,0.72);return true;
+ }
+ if(id==85){
+  std::vector<std::pair<double,double>> pts{{0,0},{1,0}};
+  for(int k=0;k<13;k++){auto old=pts;auto pivot=old.back();for(int j=(int)old.size()-2;j>=0;j--){double dx=old[j].first-pivot.first,dy=old[j].second-pivot.second;pts.push_back({pivot.first-dy,pivot.second+dx});}}
+  double minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;for(auto p:pts){minx=std::min(minx,p.first);maxx=std::max(maxx,p.first);miny=std::min(miny,p.second);maxy=std::max(maxy,p.second);}double sc=1.35/std::max(maxx-minx,maxy-miny);
+  for(size_t i=0;i+1<pts.size();i++)line((pts[i].first-(minx+maxx)/2)*sc,(pts[i].second-(miny+maxy)/2)*sc,(pts[i+1].first-(minx+maxx)/2)*sc,(pts[i+1].second-(miny+maxy)/2)*sc,RGB(120,185,255));return true;
  }
  if(id==87||id==89){
   unsigned int seed=987654321;for(int i=0;i<110000;i++){if((i&2047)==0&&cancel.load())return true;seed=1103515245u*seed+12345u;double a=((seed>>8)&65535)/65535.0;seed=1103515245u*seed+12345u;double b=((seed>>8)&65535)/65535.0;double x=2*a-1,y=2*b-1;if(id==87){double r=std::sqrt(x*x+y*y);if(r<0.95&&r>0.04&&std::abs(std::sin(13*std::atan2(y,x)))<0.85)dot(x,y,RGB(210,165,100));}else{double nx=std::sin(3*y)+0.45*x,ny=std::sin(3*x)-0.35*y;dot(nx*0.35,ny*0.35,RGB(230,110,180));}}return true;
@@ -261,6 +273,7 @@ void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
  const int tw=80,th=50;auto& pix=g_thumbCache[idx];
  if(pix.empty()){
   pix.resize((size_t)tw*th);std::atomic<bool> neverCancel{false};
+  if(idx>=93&&idx<=100){render3D(pix,tw,th,idx,0.35,0.65,4.5,neverCancel);}else if(!renderSpecial2D(pix,tw,th,idx,-0.5,0,3.2,neverCancel)){
   for(int py=0;py<th;py++)for(int px=0;px<tw;px++){
    double re=(px/(double)(tw-1)-.5)*3.2,im=(py/(double)(th-1)-.5)*2.0;
    int it=48;
@@ -275,6 +288,7 @@ void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
     while(ax||ay){if(ax%3==1&&ay%3==1){inside=false;break;}ax/=3;ay/=3;}it=inside?48:0;
    }else it=fractalIter(re,im,idx,48,neverCancel);
    double t=it/48.0;pix[(size_t)py*tw+px]=RGB((BYTE)(8+235*t),(BYTE)(18+160*(1-t)),(BYTE)(55+195*(1-t)));
+  }
   }
  }
  BITMAPINFO bi{};bi.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);bi.bmiHeader.biWidth=tw;bi.bmiHeader.biHeight=-th;bi.bmiHeader.biPlanes=1;bi.bmiHeader.biBitCount=32;bi.bmiHeader.biCompression=BI_RGB;
