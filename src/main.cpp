@@ -20,12 +20,12 @@
 #include <commdlg.h>
 
 namespace {
-enum { ID_BACK=2001, ID_LANGUAGE=2002, ID_ITERATIONS=2003, ID_GENERATE=2004, ID_SEARCH=2005, ID_EXPORT=2006, ID_BACKGROUND=2007, ID_ZOOM_TIMER=3001 };
+enum { ID_BACK=2001, ID_LANGUAGE=2002, ID_ITERATIONS=2003, ID_GENERATE=2004, ID_SEARCH=2005, ID_EXPORT=2006, ID_BACKGROUND=2007, ID_FERN_POINTS=2008, ID_FERN_TILT=2009, ID_ZOOM_TIMER=3001 };
 constexpr UINT WM_RENDER_DONE=WM_APP+41;
-HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_status{},g_search{},g_export{},g_background{},g_backgroundLabel{};
+HWND g_back{},g_language{},g_iterations{},g_iterationLabel{},g_generate{},g_status{},g_search{},g_export{},g_background{},g_backgroundLabel{},g_fernPoints{},g_fernPointsLabel{},g_fernTilt{},g_fernTiltLabel{};
 bool g_russian=true,g_detail=false;
 COLORREF g_backgroundColor=RGB(5,8,18);
-int g_selected=0,g_scroll=0,g_maxIterations=350;
+int g_selected=0,g_scroll=0,g_maxIterations=350,g_fernPointCount=180000; double g_fernTilt=0.0;
 double g_cx=-0.5,g_cy=0,g_scale=3.2;
 bool g_panActive=false;int g_panLastX=0,g_panLastY=0,g_panDx=0,g_panDy=0;
 bool g_drag3D=false;double g_rotX=0.35,g_rotY=0.65,g_cameraDist=4.5;
@@ -152,7 +152,7 @@ int fractalIter(double x,double y,int selected,int maxIterations,const std::atom
  return maxIterations;
 }
 
-bool renderSpecial2D(std::vector<DWORD>& pixels,int w,int h,int id,double cx,double cy,double scale,const std::atomic<bool>& cancel){
+bool renderSpecial2D(std::vector<DWORD>& pixels,int w,int h,int id,double cx,double cy,double scale,int iterations,int fernPoints,double fernTilt,const std::atomic<bool>& cancel){
  if(!(id==73||id==74||(id>=77&&id<=91)))return false;
  std::fill(pixels.begin(),pixels.end(),RGB(5,8,18));
  const double aspect=(double)w/h;
@@ -160,11 +160,11 @@ bool renderSpecial2D(std::vector<DWORD>& pixels,int w,int h,int id,double cx,dou
  auto dot=[&](double x,double y,DWORD color=RGB(90,205,150)){auto q=screen(x,y);if(q.first>=0&&q.first<w&&q.second>=0&&q.second<h)pixels[(size_t)q.second*w+q.first]=color;};
  auto line=[&](double x1,double y1,double x2,double y2,DWORD color=RGB(90,205,150)){auto a=screen(x1,y1),b=screen(x2,y2);int dx=std::abs(b.first-a.first),sx=a.first<b.first?1:-1,dy=-std::abs(b.second-a.second),sy=a.second<b.second?1:-1,err=dx+dy;for(;;){if(a.first>=0&&a.first<w&&a.second>=0&&a.second<h)pixels[(size_t)a.second*w+a.first]=color;if(a.first==b.first&&a.second==b.second)break;int e=2*err;if(e>=dy){err+=dy;a.first+=sx;}if(e<=dx){err+=dx;a.second+=sy;}}};
  if(id==73||id==88||id==90){
-  double x=0,y=0;unsigned int seed=1234567;for(int i=0;i<180000;i++){if((i&4095)==0&&cancel.load())return true;seed=1664525u*seed+1013904223u;double r=(seed>>8)*(1.0/16777216.0);double nx,ny;if(r<0.01){nx=0;ny=0.16*y;}else if(r<0.86){nx=0.85*x+0.04*y;ny=-0.04*x+0.85*y+1.6;}else if(r<0.93){nx=0.2*x-0.26*y;ny=0.23*x+0.22*y+1.6;}else{nx=-0.15*x+0.28*y;ny=0.26*x+0.24*y+0.44;}x=nx;y=ny;dot(x/2.8-0.05,(y-5.0)/5.5,RGB(85,205,135));}return true;
+  double x=0,y=0;unsigned int seed=1234567;const double tilt=fernTilt*3.14159265358979323846/180.0,ct=std::cos(tilt),st=std::sin(tilt);for(int i=0;i<fernPoints;i++){if((i&4095)==0&&cancel.load())return true;if((i&4095)==0&&cancel.load())return true;seed=1664525u*seed+1013904223u;double r=(seed>>8)*(1.0/16777216.0);double nx,ny;if(r<0.01){nx=0;ny=0.16*y;}else if(r<0.86){nx=0.85*x+0.04*y;ny=-0.04*x+0.85*y+1.6;}else if(r<0.93){nx=0.2*x-0.26*y;ny=0.23*x+0.22*y+1.6;}else{nx=-0.15*x+0.28*y;ny=0.26*x+0.24*y+0.44;}x=nx;y=ny;double fx=x/2.8-0.05,fy=(y-5.0)/5.5;dot(fx*ct-fy*st,fx*st+fy*ct,RGB(85,205,135));}return true;
  }
  if(id==74||id==91){
   struct Branch{double x,y,angle,len;int depth;};std::vector<Branch> stack{{0,-0.85,1.57079632679,0.72,0}};
-  while(!stack.empty()){if(cancel.load())return true;auto b=stack.back();stack.pop_back();if(b.depth>=11||b.len<0.006)continue;double ex=b.x+std::cos(b.angle)*b.len,ey=b.y+std::sin(b.angle)*b.len;line(b.x,b.y,ex,ey,RGB((BYTE)(60+b.depth*12),(BYTE)(175+b.depth*6),90));stack.push_back({ex,ey,b.angle-0.55,b.len*0.72,b.depth+1});stack.push_back({ex,ey,b.angle+0.55,b.len*0.72,b.depth+1});}return true;
+  while(!stack.empty()){if(cancel.load())return true;auto b=stack.back();stack.pop_back();if(b.depth>=iterations||b.len<0.006)continue;double ex=b.x+std::cos(b.angle)*b.len,ey=b.y+std::sin(b.angle)*b.len;line(b.x,b.y,ex,ey,RGB((BYTE)(60+b.depth*12),(BYTE)(175+b.depth*6),90));stack.push_back({ex,ey,b.angle-0.55,b.len*0.5,b.depth+1});stack.push_back({ex,ey,b.angle+0.55,b.len*0.5,b.depth+1});}return true;
  }
  if(id==77||id==81||id==86){
   std::function<void(double,double,double,int)> square=[&](double x,double y,double size,int depth){if(cancel.load()||depth>7)return;double half=size/2;if(id==86){line(x-half,y-half,x+half,y-half);line(x+half,y-half,x+half,y+half);line(x+half,y+half,x-half,y+half);line(x-half,y+half,x-half,y-half);}else if(depth==0||id==77){line(x-half,y-half,x+half,y-half);line(x+half,y-half,x+half,y+half);line(x+half,y+half,x-half,y+half);line(x-half,y+half,x-half,y-half);}if(depth==0)return;for(int yy=-1;yy<=1;yy++)for(int xx=-1;xx<=1;xx++){if(id==77&&xx==0&&yy==0)continue;if(id==81&&std::abs(xx)+std::abs(yy)>1)continue;if(id==86&&xx==0&&yy==0)continue;square(x+xx*size/3,y+yy*size/3,size/3,depth-1);}};
@@ -226,12 +226,12 @@ void makeFractal(HWND hwnd){
  if(g_renderCancel)g_renderCancel->store(true,std::memory_order_relaxed);
  auto cancel=std::make_shared<std::atomic<bool>>(false);g_renderCancel=cancel;
  const auto generation=++g_renderGeneration;
- const int width=g_fw,height=g_fh,selected=g_selected,maxIterations=g_maxIterations;
+ const int width=g_fw,height=g_fh,selected=g_selected,maxIterations=g_maxIterations,fernPoints=g_fernPointCount; const double fernTilt=g_fernTilt;
  const double cx=g_cx,cy=g_cy,scale=g_scale,rotX=g_rotX,rotY=g_rotY,cameraDist=g_cameraDist;
- std::thread([hwnd,cancel,generation,width,height,selected,maxIterations,cx,cy,scale,rotX,rotY,cameraDist](){
+ std::thread([hwnd,cancel,generation,width,height,selected,maxIterations,fernPoints,fernTilt,cx,cy,scale,rotX,rotY,cameraDist](){
   auto result=new RenderResult();result->generation=generation;result->pixels.resize((size_t)width*height);
   if(selected>=93&&selected<=100){render3D(result->pixels,width,height,selected,rotX,rotY,cameraDist,*cancel);recolorBackground(result->pixels);if(cancel->load(std::memory_order_relaxed)||generation!=g_renderGeneration.load()){delete result;return;}if(!PostMessageW(hwnd,WM_RENDER_DONE,0,(LPARAM)result))delete result;return;}
-  if(renderSpecial2D(result->pixels,width,height,selected,cx,cy,scale,*cancel)){recolorBackground(result->pixels);if(cancel->load(std::memory_order_relaxed)||generation!=g_renderGeneration.load()){delete result;return;}if(!PostMessageW(hwnd,WM_RENDER_DONE,0,(LPARAM)result))delete result;return;}
+  if(renderSpecial2D(result->pixels,width,height,selected,cx,cy,scale,maxIterations,fernPoints,fernTilt,*cancel)){recolorBackground(result->pixels);if(cancel->load(std::memory_order_relaxed)||generation!=g_renderGeneration.load()){delete result;return;}if(!PostMessageW(hwnd,WM_RENDER_DONE,0,(LPARAM)result))delete result;return;}
   const double aspect=(double)width/height;
   for(int y=0;y<height;y++){if(cancel->load(std::memory_order_relaxed)){delete result;return;}
    for(int x=0;x<width;x++){
@@ -261,7 +261,7 @@ void zoomAt(HWND w,double factor,int mouseX,int mouseY){
  makeFractal(w);InvalidateRect(w,nullptr,FALSE);
 }
 void showDetail(HWND w,bool detail){
- g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_search,detail?SW_HIDE:SW_SHOW);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);ShowWindow(g_export,detail&&g_selected>=93&&g_selected<=100?SW_SHOW:SW_HIDE);ShowWindow(g_background,detail?SW_SHOW:SW_HIDE);
+ g_detail=detail;ShowWindow(g_back,detail?SW_SHOW:SW_HIDE);ShowWindow(g_search,detail?SW_HIDE:SW_SHOW);ShowWindow(g_iterations,detail?SW_SHOW:SW_HIDE);ShowWindow(g_iterationLabel,detail?SW_SHOW:SW_HIDE);ShowWindow(g_generate,detail?SW_SHOW:SW_HIDE);ShowWindow(g_status,detail?SW_SHOW:SW_HIDE);ShowWindow(g_export,detail&&g_selected>=93&&g_selected<=100?SW_SHOW:SW_HIDE);ShowWindow(g_background,detail?SW_SHOW:SW_HIDE);bool fern=detail&&(g_selected==73||g_selected==88);ShowWindow(g_fernPoints,fern?SW_SHOW:SW_HIDE);ShowWindow(g_fernPointsLabel,fern?SW_SHOW:SW_HIDE);ShowWindow(g_fernTilt,fern?SW_SHOW:SW_HIDE);ShowWindow(g_fernTiltLabel,fern?SW_SHOW:SW_HIDE);
  InvalidateRect(w,nullptr,TRUE);
 }
 std::wstring shownName(int i){return g_russian&&i>=0&&i<(int)g_namesRu.size()?g_namesRu[i]:g_names[i];}
@@ -281,7 +281,7 @@ void applyLanguage(){
  SetWindowTextW(g_generate,tr(L"Generate",L"Сгенерировать").c_str());
  SetWindowTextW(g_status,tr(L"Ready",L"Готово").c_str());
  SetWindowTextW(g_export,tr(L"Export 3D model (OBJ)",L"Экспорт 3D-модели (OBJ)").c_str());
- SetWindowTextW(g_backgroundLabel,tr(L"Background",L"Фон").c_str());
+ SetWindowTextW(g_backgroundLabel,tr(L"Background",L"Фон").c_str());SetWindowTextW(g_fernPointsLabel,tr(L"Number of points",L"Количество точек").c_str());SetWindowTextW(g_fernTiltLabel,tr(L"Tilt angle",L"Угол наклона").c_str());
  if(g_background){int old=(int)SendMessageW(g_background,CB_GETCURSEL,0,0);SendMessageW(g_background,CB_RESETCONTENT,0,0);const wchar_t* en[]={L"Dark navy",L"Black",L"White",L"Gray",L"Purple",L"Custom color..."};const wchar_t* ru[]={L"Тёмно-синий",L"Чёрный",L"Белый",L"Серый",L"Фиолетовый",L"Свой цвет..."};for(int i=0;i<6;i++)SendMessageW(g_background,CB_ADDSTRING,0,(LPARAM)(g_russian?ru[i]:en[i]));SendMessageW(g_background,CB_SETCURSEL,old>=0?old:0,0);}
  if(g_search)SendMessageW(g_search,EM_SETCUEBANNER,TRUE,(LPARAM)tr(L"Search fractals...",L"Поиск фрактала...").c_str());
 }
@@ -289,7 +289,7 @@ void drawThumb(HDC dc,int x,int y,int w,int h,int idx){
  const int tw=80,th=50;auto& pix=g_thumbCache[idx];
  if(pix.empty()){
   pix.resize((size_t)tw*th);std::atomic<bool> neverCancel{false};
-  if(idx>=93&&idx<=100){render3D(pix,tw,th,idx,0.35,0.65,4.5,neverCancel);}else if(!renderSpecial2D(pix,tw,th,idx,-0.5,0,3.2,neverCancel)){
+  if(idx>=93&&idx<=100){render3D(pix,tw,th,idx,0.35,0.65,4.5,neverCancel);}else if(!renderSpecial2D(pix,tw,th,idx,-0.5,0,3.2,5,180000,0.0,neverCancel)){
   for(int py=0;py<th;py++)for(int px=0;px<tw;px++){
    double re=(px/(double)(tw-1)-.5)*3.2,im=(py/(double)(th-1)-.5)*2.0;
    int it=48;
@@ -327,6 +327,8 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   g_export=CreateWindowW(L"BUTTON",L"Export 3D model (OBJ)",WS_CHILD|BS_PUSHBUTTON,720,210,260,42,w,(HMENU)ID_EXPORT,nullptr,nullptr);
   g_backgroundLabel=CreateWindowW(L"STATIC",L"Фон",WS_CHILD,720,275,180,24,w,nullptr,nullptr,nullptr);
   g_background=CreateWindowW(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_CHILD,720,300,240,150,w,(HMENU)ID_BACKGROUND,nullptr,nullptr);
+  g_fernPointsLabel=CreateWindowW(L"STATIC",L"Количество точек",WS_CHILD,720,350,200,24,w,nullptr,nullptr,nullptr);g_fernPoints=CreateWindowW(L"EDIT",L"180000",WS_CHILD|WS_BORDER|ES_NUMBER,720,375,220,30,w,(HMENU)ID_FERN_POINTS,nullptr,nullptr);
+  g_fernTiltLabel=CreateWindowW(L"STATIC",L"Угол наклона",WS_CHILD,720,410,200,24,w,nullptr,nullptr,nullptr);g_fernTilt=CreateWindowW(L"EDIT",L"0",WS_CHILD|WS_BORDER|ES_AUTOHSCROLL,720,435,220,30,w,(HMENU)ID_FERN_TILT,nullptr,nullptr);
   HDC dc=GetDC(w);g_fractalDC=CreateCompatibleDC(dc);g_fractalBitmap=CreateCompatibleBitmap(dc,g_fw,g_fh);SelectObject(g_fractalDC,g_fractalBitmap);ReleaseDC(w,dc);
   for(HWND c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT))SendMessageW(c,WM_SETFONT,(WPARAM)f,TRUE);
   makeFractal(w);applyLanguage();showDetail(w,false);return 0;}
@@ -336,7 +338,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
   if(LOWORD(wp)==ID_EXPORT){if(g_selected>=93&&g_selected<=100){bool ok=export3DModel(w,g_selected);SetWindowTextW(g_status,ok?tr(L"OBJ model exported.",L"3D-модель OBJ сохранена.").c_str():tr(L"Export cancelled or failed.",L"Экспорт отменён или не удался.").c_str());}return 0;}
   if(LOWORD(wp)==ID_SEARCH&&HIWORD(wp)==EN_CHANGE){rebuildVisible();InvalidateRect(w,nullptr,TRUE);return 0;}
   if(LOWORD(wp)==ID_LANGUAGE&&HIWORD(wp)==CBN_SELCHANGE){g_russian=SendMessageW(g_language,CB_GETCURSEL,0,0)==0;applyLanguage();InvalidateRect(w,nullptr,TRUE);return 0;}
-  if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);g_maxIterations=std::clamp(_wtoi(b),50,5000);makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
+  if(LOWORD(wp)==ID_GENERATE){wchar_t b[32]{};GetWindowTextW(g_iterations,b,32);bool stepFractal=(g_selected==74||g_selected==77||g_selected==91);g_maxIterations=std::clamp(_wtoi(b),stepFractal?1:50,stepFractal?8:5000);if(g_selected==73||g_selected==88){wchar_t p[32]{},t[32]{};GetWindowTextW(g_fernPoints,p,32);GetWindowTextW(g_fernTilt,t,32);g_fernPointCount=std::clamp(_wtoi(p),1000,1000000);g_fernTilt=std::clamp(_wtof(t),-90.0,90.0);}makeFractal(w);InvalidateRect(w,nullptr,FALSE);return 0;}
   return 0;
  case WM_LBUTTONDOWN:
   if(g_detail){
@@ -349,9 +351,9 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
    }}
   }return 0;
  case WM_MOUSEMOVE:
-  if(g_detail&&g_panActive){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp),dx=x-g_panLastX,dy=y-g_panLastY;g_panLastX=x;g_panLastY=y;if(std::abs(dx)+std::abs(dy)>=2){if(g_drag3D){g_rotY+=(double)dx*0.008;g_rotX=std::clamp(g_rotX+(double)dy*0.008,-1.45,1.45);}else{g_cx-=(double)dx/g_fw*g_scale*((double)g_fw/g_fh);g_cy-=(double)dy/g_fh*g_scale;}makeFractal(w);InvalidateRect(w,nullptr,FALSE);}}return 0;
+  if(g_detail&&g_panActive){int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp),dx=x-g_panLastX,dy=y-g_panLastY;g_panLastX=x;g_panLastY=y;if(std::abs(dx)+std::abs(dy)>=1){g_panDx+=dx;g_panDy+=dy;if(g_drag3D){g_rotY+=(double)dx*0.008;g_rotX=std::clamp(g_rotX+(double)dy*0.008,-1.45,1.45);}else{g_cx-=(double)dx/g_fw*g_scale*((double)g_fw/g_fh);g_cy-=(double)dy/g_fh*g_scale;}InvalidateRect(w,nullptr,FALSE);}}return 0;
  case WM_LBUTTONUP:
-  if(g_detail&&g_panActive){ReleaseCapture();g_panActive=false;g_drag3D=false;g_panDx=g_panDy=0;}return 0;
+  if(g_detail&&g_panActive){ReleaseCapture();g_panActive=false;g_drag3D=false;g_panDx=g_panDy=0;makeFractal(w);InvalidateRect(w,nullptr,FALSE);}return 0;
  case WM_MOUSEWHEEL:
   if(!g_detail){g_scroll-=GET_WHEEL_DELTA_WPARAM(wp)/120*70;g_scroll=std::clamp(g_scroll,0,std::max(0,((int)g_visible.size()+3)/4*220-500));InvalidateRect(w,nullptr,TRUE);}
   else if(!g_panActive){if(g_selected>=93&&g_selected<=100){g_cameraDist=std::clamp(g_cameraDist*(GET_WHEEL_DELTA_WPARAM(wp)>0?0.85:1.18),2.0,12.0);makeFractal(w);InvalidateRect(w,nullptr,FALSE);}else{POINT p{GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};ScreenToClient(w,&p);zoomAt(w,GET_WHEEL_DELTA_WPARAM(wp)>0?.8:1.25,p.x,p.y);}}return 0;
@@ -368,7 +370,7 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
    }
   }else{
    HBRUSH bg=CreateSolidBrush(g_backgroundColor);RECT imageRect{24,90,24+g_fw,90+g_fh};FillRect(dc,&imageRect,bg);DeleteObject(bg);
-   if(g_fractalDC)BitBlt(dc,24,90,g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);
+   if(g_fractalDC){IntersectClipRect(dc,imageRect.left,imageRect.top,imageRect.right,imageRect.bottom);BitBlt(dc,24+(!g_drag3D&&g_panActive?g_panDx:0),90+(!g_drag3D&&g_panActive?g_panDy:0),g_fw,g_fh,g_fractalDC,0,0,SRCCOPY);SelectClipRgn(dc,nullptr);}
    SetBkMode(dc,TRANSPARENT);SetTextColor(dc,RGB(15,15,15));HFONT big=CreateFontW(28,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");HGDIOBJ old=SelectObject(dc,big);
    RECT title{24,480,650,530};DrawTextW(dc,shownName(g_selected).c_str(),-1,&title,DT_LEFT|DT_SINGLELINE);SelectObject(dc,old);DeleteObject(big);
    std::wstring note=(g_selected>=93&&g_selected<=100?tr(L"3D model: drag to rotate, mouse wheel to zoom.",L"3D-модель: перетаскивай мышью для вращения, колесо — масштаб."):tr(L"Drag to move the fractal view; use the mouse wheel to zoom.",L"Перетаскивай, чтобы перемещать обзор фрактала; колесо — масштаб."));
@@ -382,6 +384,6 @@ LRESULT CALLBACK WndProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
 }
 int WINAPI wWinMain(HINSTANCE h,HINSTANCE,PWSTR,int show){
  WNDCLASSW wc{};wc.lpfnWndProc=WndProc;wc.hInstance=h;wc.lpszClassName=L"FractalGeneratorPlus";wc.hCursor=LoadCursor(nullptr,IDC_ARROW);wc.hbrBackground=(HBRUSH)(COLOR_WINDOW+1);RegisterClassW(&wc);
- HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.2.6",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
+ HWND w=CreateWindowW(wc.lpszClassName,L"Fractal Generator+ 0.2.7",WS_OVERLAPPEDWINDOW|WS_VISIBLE,CW_USEDEFAULT,CW_USEDEFAULT,1240,720,nullptr,nullptr,h,nullptr);if(!w)return 1;
  ShowWindow(w,show);UpdateWindow(w);MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return (int)msg.wParam;
 }
